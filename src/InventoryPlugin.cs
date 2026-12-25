@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.6";
+        public const string Version = "0.1.7";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange;
         private float nextArrange;

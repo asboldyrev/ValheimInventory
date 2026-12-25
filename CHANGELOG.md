@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7 — experimental
+- Match Valheim 1.0.32 callback signatures confirmed by runtime logs, including ItemData in selection/release and Vector2i in right-click.
+- Read position from the correct callback argument using Harmony __args; pass the actual action item's grid position to native right-click.
+- Add regression tests for modern and legacy callback signatures and argument forwarding.
+- Keep layout, arrangement and drag rules unchanged.
+
 ## 0.1.6 — experimental
 - Route drag equip/unequip through the native inventory right-click callback instead of inspecting the private action queue.
 - Resolve actual callback signatures, including optional trailing arguments; detect both setup parameter orders.

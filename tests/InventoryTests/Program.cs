@@ -79,6 +79,47 @@ Check(EquipmentDragRules.Decide(true,false,0,-1,0,true,false,-1,false,false)==Dr
 Check(EquipmentDragRules.Decide(true,true,0,0,0,true,true,0,true,true)==DragDecision.Native,"Cancel same-cell drag");
 Console.WriteLine("Equipment drag decision tests passed.");
 
+var api = new MockInventoryGui();
+var selected = typeof(MockInventoryGui).GetMethod("OnSelectedItem");
+var released = typeof(MockInventoryGui).GetMethod("OnReleasedItem");
+var oldSelected = typeof(MockInventoryGui).GetMethod("LegacySelected");
+var rightClick = typeof(MockInventoryGui).GetMethod("OnRightClickItem");
+var oldRightClick = typeof(MockInventoryGui).GetMethod("LegacyRightClick");
+var gridType = typeof(MockGrid);
+var itemType = typeof(MockItem);
+var posType = typeof(MockPosition);
+Check(DragCallbackSignature.PositionIndex(selected.GetParameters(), gridType, itemType, posType) == 2, "Valheim 1.0.32 selected signature");
+Check(DragCallbackSignature.PositionIndex(released.GetParameters(), gridType, itemType, posType) == 2, "Valheim 1.0.32 release signature");
+Check(DragCallbackSignature.PositionIndex(oldSelected.GetParameters(), gridType, itemType, posType) == 1, "Legacy selected signature");
+Check(DragCallbackSignature.RightClickArity(rightClick.GetParameters(), gridType, itemType, posType) == 3, "Valheim 1.0.32 right-click signature");
+var mockGrid = new MockGrid();
+var mockItem = new MockItem();
+var mockPos = new MockPosition { X = 6, Y = 4 };
+rightClick.Invoke(api, DragCallbackSignature.RightClickArguments(rightClick, posType, mockGrid, mockItem, mockPos));
+Check(api.Grid == mockGrid && api.Item == mockItem && api.Position.X == 6 && api.Position.Y == 4, "Forward actual item position");
+Check(DragCallbackSignature.RightClickArity(oldRightClick.GetParameters(), gridType, itemType, posType) == 2, "Legacy right-click signature");
+oldRightClick.Invoke(api, DragCallbackSignature.RightClickArguments(oldRightClick, posType, mockGrid, mockItem, mockPos));
+Check(api.Grid == mockGrid && api.Item == mockItem && api.Position.X == -1, "Legacy invocation");
+Console.WriteLine("Drag callback signature tests passed.");
+
+sealed class MockGrid { }
+sealed class MockItem { }
+struct MockPosition { public int X, Y; }
+enum MockModifier { None }
+sealed class MockInventoryGui
+{
+    public MockGrid Grid;
+    public MockItem Item;
+    public MockPosition Position;
+    public void OnSelectedItem(MockGrid grid, MockItem item, MockPosition pos, MockModifier modifier) { }
+    public void OnReleasedItem(MockGrid grid, MockItem item, MockPosition pos) { }
+    public void LegacySelected(MockGrid grid, MockPosition pos, MockModifier modifier) { }
+    public void OnRightClickItem(MockGrid grid, MockItem item, MockPosition pos)
+    { Grid = grid; Item = item; Position = pos; }
+    public void LegacyRightClick(MockGrid grid, MockItem item)
+    { Grid = grid; Item = item; Position = new MockPosition { X = -1 }; }
+}
+
 sealed class PrivateChanged
 {
     public int Calls;

@@ -8,5 +8,6 @@
     <Compile Include="../../src/EquipmentOrder.cs" Link="EquipmentOrder.cs" />
     <Compile Include="../../src/NativeInventoryChanged.cs" Link="NativeInventoryChanged.cs" />
     <Compile Include="../../src/EquipmentDragRules.cs" Link="EquipmentDragRules.cs" />
+    <Compile Include="../../src/DragCallbackSignature.cs" Link="DragCallbackSignature.cs" />
   </ItemGroup>
 </Project>

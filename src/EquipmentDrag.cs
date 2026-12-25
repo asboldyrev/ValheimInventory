@@ -28,7 +28,7 @@ namespace ValheimInventory
         }
         private static bool OptionalTail(ParameterInfo[] p, int start)
         {
-            return p.Skip(start).All(a => a.HasDefaultValue && a.DefaultValue != DBNull.Value && a.DefaultValue != Missing.Value);
+            return DragCallbackSignature.OptionalTail(p, start);
         }
         private static MethodInfo Resolve(Type type, string name, Func<ParameterInfo[], bool> fits)
         {
@@ -46,7 +46,7 @@ namespace ValheimInventory
             return method.Invoke(target, args);
         }
         private static bool GridPosition(ParameterInfo[] p)
-        { return p.Length >= 2 && p[0].ParameterType == typeof(InventoryGrid) && p[1].ParameterType == typeof(Vector2i); }
+        { return DragCallbackSignature.PositionIndex(p, typeof(InventoryGrid), typeof(ItemDrop.ItemData), typeof(Vector2i)) >= 0; }
 
         internal void Install()
         {
@@ -61,8 +61,8 @@ namespace ValheimInventory
                     ((p[0].ParameterType == typeof(ItemDrop.ItemData) && p[1].ParameterType == typeof(Inventory)) ||
                      (p[0].ParameterType == typeof(Inventory) && p[1].ParameterType == typeof(ItemDrop.ItemData))) &&
                     p[2].ParameterType == typeof(int) && OptionalTail(p,3));
-                use = Resolve(typeof(InventoryGui), "OnRightClickItem", p => p.Length >= 2 &&
-                    p[0].ParameterType == typeof(InventoryGrid) && p[1].ParameterType == typeof(ItemDrop.ItemData) && OptionalTail(p,2));
+                use = Resolve(typeof(InventoryGui), "OnRightClickItem", p =>
+                    DragCallbackSignature.RightClickArity(p, typeof(InventoryGrid), typeof(ItemDrop.ItemData), typeof(Vector2i)) >= 0);
                 if (selected.Length != 1 || setup == null || use == null)
                 {
                     warn($"Equipment drag unavailable: selected={selected.Length}, setup={setup != null}, rightClick={use != null}");
@@ -78,11 +78,19 @@ namespace ValheimInventory
             catch (Exception e) { warn("Equipment drag installation failed: " + e); Dispose(); }
         }
 
-        private static bool Prefix(InventoryGui __instance, InventoryGrid __0, Vector2i __1, MethodBase __originalMethod)
+        private static bool Prefix(InventoryGui __instance, object[] __args, MethodBase __originalMethod)
         {
             var owner = current;
             if (owner == null || !owner.plugin.DragEnabled) return true;
-            try { return owner.Handle(__instance, __0, __1, __originalMethod.Name); }
+            try
+            {
+                int index = DragCallbackSignature.PositionIndex(__originalMethod.GetParameters(),
+                    typeof(InventoryGrid), typeof(ItemDrop.ItemData), typeof(Vector2i));
+                if (index < 0 || __args == null || __args.Length <= index ||
+                    !(__args[0] is InventoryGrid grid) || !(__args[index] is Vector2i pos))
+                    return true;
+                return owner.Handle(__instance, grid, pos, __originalMethod.Name);
+            }
             catch (Exception e)
             {
                 if (!owner.reportedError) { owner.reportedError = true; owner.warn("Equipment drag rejected after error: " + e); }
@@ -128,7 +136,8 @@ namespace ValheimInventory
             // Cancel the cursor drag and pass the exact same item object to the
             // handler used by ordinary RMB. Do not inspect or modify private action queues.
             Invoke(setup, gui, null, null, 1);
-            Invoke(use, gui, playerGrid, actionItem);
+            use.Invoke(gui, DragCallbackSignature.RightClickArguments(use, typeof(Vector2i),
+                playerGrid, actionItem, actionItem.m_gridPos));
             log("Equipment drag: native right-click requested for " + actionItem.m_shared.m_name);
             return false;
         }
