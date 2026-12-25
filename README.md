@@ -1,15 +1,13 @@
 # ValheimInventory
 
-Client-only inventory improvements for Valheim. Experimental 0.1.1. Requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.2; requires ValheimModCore 0.2.1 or later compatible API.
 
-## Test this build
+## Test
 
-Disable EquipmentAndQuickSlots and other inventory slot mods first. Back up your character. Open inventory: the last six native cells should move into a labeled two-column group on the right. All slots remain ordinary cells: any item may be placed there; no equipment logic yet. Check clicks, dragging, tooltips, crafting and containers, repeated opening/closing and different row counts. Escape → Mod settings → ValheimInventory toggles the preview and restores the original positions. Report screenshots and BepInEx errors.
+Disable EquipmentAndQuickSlots and other slot mods. Back up your character first. Open inventory. Worn items of the six supported types move to the matching equipment cell. Unequipped items move to empty regular cells where available; if the grid is full, overflow stays visible and nothing is dropped. Existing inventory coordinates are rearranged without creating, deleting or cloning items. This changes vanilla item positions, but not capacity or save format.
 
-No items, inventory capacity or save files are modified by this preview. It is not a public release. The arrangement is a prototype, not final.
+Check the panel, armor/weight badges, equipping/unequipping, replacement, full inventory, chests, crafting, reconnect and toggles in Escape → Mod settings → ValheimInventory. Dragging into a designated cell does not yet equip an item. Pickup and regular slot reservation are not enforced at the native API yet. Disable automatic arrangement to return to unrestricted movement. Turning off the panel stops automatic arrangement as well and restores vanilla UI positions, not historical item order.
 
-## Design
+CI tests pure ordering and compiles DLL. Runtime behavior needs in-game validation. No public release yet. Expanded capacity and virtual quick slots are future milestones.
 
-Standard mode reserves six existing cells; expanded mode will add equipment-only cells after verifying vanilla load and uninstall behavior. Quick slots will reference existing inventory coordinates. No separate authoritative item store or automatic stale-backup restore.
-
-Build with .NET 8, using ValheimModCore at 7da3eec3c038f7e6332f8f7e0ba35b85ec2a7f5c. See CI.
+Build with .NET 8 and Core at 7da3eec3c038f7e6332f8f7e0ba35b85ec2a7f5c.

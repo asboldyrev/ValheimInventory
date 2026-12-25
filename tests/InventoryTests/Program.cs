@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using ValheimInventory;
 
@@ -29,3 +30,27 @@ catch (ArgumentOutOfRangeException) { }
 try { _ = new SlotLayout(1, 1); throw new Exception("Small layout accepted"); }
 catch (ArgumentException) { }
 Console.WriteLine("Inventory layout tests passed.");
+
+foreach (int rows in new[] { 4, 6, 9 })
+{
+    int capacity = rows * 8, start = capacity - 6;
+    var random = new Random(rows);
+    for (int trial = 0; trial < 400; trial++)
+    {
+        int count = random.Next(6, capacity + 1);
+        int[] kinds = Enumerable.Range(0, count).Select(i => i < 6 ? i : -1).ToArray();
+        int[] input = Enumerable.Range(0, capacity).Select(i => i < count ? i : -1).OrderBy(_ => random.Next()).ToArray();
+        var output = EquipmentOrder.Arrange(input, kinds, 8);
+        Check(output.Where(i => i >= 0).OrderBy(i => i).SequenceEqual(Enumerable.Range(0, count)), "No items lost or duplicated");
+        for (int i = 0; i < 6; i++) Check(output[start + i] == i, "Correct worn slot");
+        Check(output.SequenceEqual(EquipmentOrder.Arrange(output, kinds, 8)), "Stable arrangement");
+    }
+    int[] full = Enumerable.Range(0, capacity).ToArray();
+    int[] allOrdinary = Enumerable.Repeat(-1, capacity).ToArray();
+    Check(full.SequenceEqual(EquipmentOrder.Arrange(full, allOrdinary, 8)), "Full overflow preserved");
+    int[] partial = Enumerable.Repeat(-1, capacity).ToArray();
+    partial[start] = 0;
+    var moved = EquipmentOrder.Arrange(partial, new[] {-1}, 8);
+    Check(moved[8] == 0 && moved[start] == -1, "Unequipped item moved out");
+}
+Console.WriteLine("Equipment order tests passed.");

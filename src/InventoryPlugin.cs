@@ -15,9 +15,11 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
         private ModRegistration registration;
-        private ConfigEntry<bool> preview;
+        private ConfigEntry<bool> preview, arrange;
+        private float nextArrange;
+        private bool arrangeFailed;
         private EquipmentPreview view;
         private bool failed;
 
@@ -29,16 +31,25 @@ namespace ValheimInventory
                 return;
             }
             preview = Config.Bind("Inventory", "Equipment layout preview", true);
+            arrange = Config.Bind("Inventory", "Arrange equipment", true);
             registration = ModCore.RegisterMod(Guid, "ValheimInventory");
-            registration.AddSection(() => ModCore.Translate("Inventory", "Инвентарь", "Inventar"))
-                .AddToggle(preview, () => ModCore.Translate("Equipment layout preview", "Предпросмотр ячеек экипировки", "Ausrüstungsvorschau"));
+            var section = registration.AddSection(() => ModCore.Translate("Inventory", "Инвентарь", "Inventar"))
+                ;
+            section.AddToggle(preview, () => ModCore.Translate("Equipment panel", "Панель экипировки", "Ausrüstung"));
+            section.AddToggle(arrange, () => ModCore.Translate("Automatically arrange worn equipment", "Автоматически размещать надетую экипировку", "Getragene Ausrüstung automatisch anordnen"));
             view = new EquipmentPreview(m => Logger.LogInfo(m));
-            Logger.LogInfo("ValheimInventory " + Version + ": layout preview; no item or save changes.");
+            Logger.LogInfo("ValheimInventory " + Version + ": standard mode; native inventory coordinates only.");
         }
 
         private void LateUpdate()
         {
             if (view == null || failed) return;
+            if (preview.Value && arrange.Value && !arrangeFailed && !ModCore.SettingsOpen && Time.realtimeSinceStartup >= nextArrange)
+            {
+                nextArrange = Time.realtimeSinceStartup + .35f;
+                try { EquipmentArrange.Tick(Player.m_localPlayer); }
+                catch (Exception e) { arrangeFailed = true; Logger.LogWarning("Equipment arrangement disabled: " + e); }
+            }
             try
             {
                 if (!preview.Value || ModCore.SettingsOpen || Player.m_localPlayer == null || !InventoryGui.IsVisible())

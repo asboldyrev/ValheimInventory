@@ -1,8 +1,8 @@
 {
   "name": "ValheimInventory",
-  "version_number": "0.1.1",
-  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.1",
-  "description": "Experimental native inventory equipment layout preview. No item or save changes.",
+  "version_number": "0.1.2",
+  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.2",
+  "description": "Experimental standard-capacity equipment panel and automatic worn-item arrangement.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360",
     "asboldyrev-ValheimModCore-0.2.1"

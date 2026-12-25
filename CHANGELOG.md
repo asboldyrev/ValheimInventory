@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 — experimental
+- Native-style equipment background, adjusted position and readable heading.
+- Automatically arrange worn equipment within existing grid; no item creation, deletion, drop or capacity changes.
+- Preserve ordinary overflow when full. Toggle arrangement independently.
+- No drag-to-equip or strict reserved-cell validation yet.
+
 ## 0.1.1 — experimental
 - Preview six native inventory cells as a paperdoll-style two-column group, without changing their inventory coordinates.
 - Core settings toggle and EN/RU/DE labels.
