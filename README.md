@@ -1,6 +1,6 @@
 # ValheimInventory
 
-Client-only inventory improvements. Experimental 0.1.3; requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.4; requires ValheimModCore 0.2.1 or later compatible API.
 
 ## Test
 

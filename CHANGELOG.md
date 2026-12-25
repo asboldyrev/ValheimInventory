@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — experimental
+- Fix runtime MethodAccessException on private Inventory.Changed(bool,bool).
+- Resolve exact runtime signature and optional defaults before moving items; support legacy no-argument method.
+- Roll back item coordinates if notification fails; refuse unsupported signatures.
+- Test repeated private invocation and default argument forwarding.
+
 ## 0.1.3 — experimental
 - Replace legacy mouse input and stale drag reference guard with native drag visual.
 - Recognize native equipped state and item equipped flag.

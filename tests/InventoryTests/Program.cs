@@ -54,3 +54,33 @@ foreach (int rows in new[] { 4, 6, 9 })
     Check(moved[8] == 0 && moved[start] == -1, "Unequipped item moved out");
 }
 Console.WriteLine("Equipment order tests passed.");
+
+var privateChanged = new PrivateChanged();
+var notifier = NativeInventoryChanged.Resolve(typeof(PrivateChanged));
+Check(notifier != null, "Private optional Changed resolved");
+notifier.Notify(privateChanged);
+Check(privateChanged.Calls == 1 && privateChanged.First && !privateChanged.Second, "Native defaults forwarded");
+notifier.Notify(privateChanged);
+Check(privateChanged.Calls == 2, "Repeated private invocation");
+var legacy = new LegacyChanged();
+NativeInventoryChanged.Resolve(typeof(LegacyChanged)).Notify(legacy);
+Check(legacy.Calls == 1, "Legacy zero-argument invocation");
+Check(NativeInventoryChanged.Resolve(typeof(UnknownChanged)) == null, "Unknown signature rejected");
+Console.WriteLine("Native notification tests passed.");
+
+sealed class PrivateChanged
+{
+    public int Calls;
+    public bool First, Second;
+    private void Changed(bool first = true, bool second = false)
+    { Calls++; First = first; Second = second; }
+}
+sealed class LegacyChanged
+{
+    public int Calls;
+    private void Changed() { Calls++; }
+}
+sealed class UnknownChanged
+{
+    private void Changed(bool first, bool second) { }
+}

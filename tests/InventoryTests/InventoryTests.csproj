@@ -6,5 +6,6 @@
   <ItemGroup>
     <Compile Include="../../src/SlotLayout.cs" Link="SlotLayout.cs" />
     <Compile Include="../../src/EquipmentOrder.cs" Link="EquipmentOrder.cs" />
+    <Compile Include="../../src/NativeInventoryChanged.cs" Link="NativeInventoryChanged.cs" />
   </ItemGroup>
 </Project>

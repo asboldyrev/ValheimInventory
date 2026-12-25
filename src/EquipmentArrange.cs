@@ -10,6 +10,8 @@ namespace ValheimInventory
         private string lastStatus;
         private Player observedPlayer;
         private bool reportedScan;
+        private NativeInventoryChanged notification;
+        private bool notificationResolved;
 
         internal void Reset() { lastStatus = null; reportedScan = false; }
 
@@ -67,11 +69,21 @@ namespace ValheimInventory
                     log($"Worn item: {item.m_shared.m_name}, type={item.m_shared.m_itemType}, cell=({item.m_gridPos.x},{item.m_gridPos.y}), flag={item.m_equipped}, native={player.IsItemEquiped(item)}");
             }
             var planned = EquipmentOrder.Arrange(cells, kinds, width);
+            if (!notificationResolved)
+            {
+                notification = NativeInventoryChanged.Resolve(typeof(Inventory));
+                notificationResolved = true;
+                if (notification != null) log("Native inventory notification: " + notification.Signature);
+            }
+            if (notification == null) { Status("unsupported Changed signature/defaults; no changes", log); return; }
             if (cells.SequenceEqual(planned)) { Status("up to date", log); return; }
             // Validate the entire permutation before applying any changes.
             if (!planned.Where(i => i >= 0).OrderBy(i => i).SequenceEqual(Enumerable.Range(0, items.Length)))
             { Status("invalid permutation; no changes", log); return; }
+            var original = items.Select(item => item.m_gridPos).ToArray();
             int moved = 0;
+            try
+            {
             for (int i = 0; i < planned.Length; i++)
             {
                 if (planned[i] < 0) continue;
@@ -80,7 +92,15 @@ namespace ValheimInventory
                 item.m_gridPos = new Vector2i(i % width, i / width);
                 moved++;
             }
-            inv.Changed();
+                notification.Notify(inv);
+            }
+            catch
+            {
+                // A failed native notification must not leave the attempted permutation applied.
+                for (int i = 0; i < items.Length; i++)
+                    items[i].m_gridPos = original[i];
+                throw;
+            }
             log($"Equipment arrangement applied: {moved} items moved; {kinds.Count(k => k >= 0)} supported worn items.");
             Status("up to date", log);
         }
