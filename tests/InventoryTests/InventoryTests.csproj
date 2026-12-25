@@ -9,5 +9,6 @@
     <Compile Include="../../src/NativeInventoryChanged.cs" Link="NativeInventoryChanged.cs" />
     <Compile Include="../../src/EquipmentDragRules.cs" Link="EquipmentDragRules.cs" />
     <Compile Include="../../src/DragCallbackSignature.cs" Link="DragCallbackSignature.cs" />
+    <Compile Include="../../src/ReservationPolicy.cs" Link="ReservationPolicy.cs" />
   </ItemGroup>
 </Project>

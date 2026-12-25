@@ -102,6 +102,25 @@ oldRightClick.Invoke(api, DragCallbackSignature.RightClickArguments(oldRightClic
 Check(api.Grid == mockGrid && api.Item == mockItem && api.Position.X == -1, "Legacy invocation");
 Console.WriteLine("Drag callback signature tests passed.");
 
+foreach (int rows in new[] {4,6,9})
+{
+    int capacity = rows * 8;
+    var grid = new bool[capacity];
+    Check(ReservationPolicy.CountFree(grid,8,rows)==capacity-6,"Reserve exactly six cells");
+    Check(ReservationPolicy.FindFree(grid,8,rows,true)==0,"Top-first preference");
+    Check(ReservationPolicy.FindFree(grid,8,rows,false)==capacity-8,"Bottom-first retains two regular cells");
+    for(int i=0;i<capacity-6;i++) grid[i]=true;
+    Check(ReservationPolicy.CountFree(grid,8,rows)==0,"Reserved empty cells ignored");
+    Check(ReservationPolicy.FindFree(grid,8,rows,true)==-1 && ReservationPolicy.FindFree(grid,8,rows,false)==-1,"No reserved fallback");
+    grid[capacity-7]=false;
+    Check(ReservationPolicy.FindFree(grid,8,rows,false)==capacity-7,"Last ordinary cell usable");
+}
+Check(!ReservationPolicy.Fits(1,50,0,0),"Reject when only reserved cells are empty");
+Check(ReservationPolicy.Fits(12,50,0,12),"Existing stack still usable");
+Check(!ReservationPolicy.Fits(13,50,0,12),"No partial stack overflow");
+Check(ReservationPolicy.Fits(60,50,1,10),"Combine ordinary cell and existing stack");
+Console.WriteLine("Pickup reservation tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

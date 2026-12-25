@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8 — experimental
+- Scope equipment-cell reservation to local ground pickup only (automatic and recognized manual Pickup callbacks).
+- Preserve normal last-row cells, matching stack space and native capacity checks; refuse new stacks when ordinary cells are full.
+- No temporary resizing or inventory-list modification. Load, crafting, tombstones and container transfers remain unchanged.
+- Add independent settings toggle, API diagnostics and pure capacity tests.
+
 ## 0.1.7 — experimental
 - Match Valheim 1.0.32 callback signatures confirmed by runtime logs, including ItemData in selection/release and Vector2i in right-click.
 - Read position from the correct callback argument using Harmony __args; pass the actual action item's grid position to native right-click.
