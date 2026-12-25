@@ -15,9 +15,9 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.8";
+        public const string Version = "0.1.9";
         private ModRegistration registration;
-        private ConfigEntry<bool> preview, arrange, reservePickup;
+        private ConfigEntry<bool> preview, arrange, reservePickup, reserveChest;
         private float nextArrange;
         private bool arrangeFailed;
         private readonly EquipmentArrange arranger = new EquipmentArrange();
@@ -26,7 +26,9 @@ namespace ValheimInventory
         private bool failed;
         private EquipmentDrag drag;
         private PickupReservation reservation;
-        internal bool ReservationEnabled => isActiveAndEnabled && !failed && !arrangeFailed && preview != null && arrange != null && reservePickup != null && preview.Value && arrange.Value && reservePickup.Value && !ModCore.SettingsOpen;
+        private bool ReservationBase => isActiveAndEnabled && !failed && !arrangeFailed && preview != null && arrange != null && preview.Value && arrange.Value && !ModCore.SettingsOpen;
+        internal bool ReservationEnabled => ReservationBase && reservePickup != null && reservePickup.Value;
+        internal bool ChestReservationEnabled => ReservationBase && reserveChest != null && reserveChest.Value;
         internal bool DragEnabled => !failed && !arrangeFailed && preview.Value && arrange.Value && !ModCore.SettingsOpen && view != null && view.Active;
 
         private void Awake()
@@ -39,12 +41,14 @@ namespace ValheimInventory
             preview = Config.Bind("Inventory", "Equipment layout preview", true);
             arrange = Config.Bind("Inventory", "Arrange equipment", true);
             reservePickup = Config.Bind("Inventory", "Reserve equipment cells during pickup", true);
+            reserveChest = Config.Bind("Inventory", "Reserve equipment cells during chest transfer", true);
             registration = ModCore.RegisterMod(Guid, "ValheimInventory");
             var section = registration.AddSection(() => ModCore.Translate("Inventory", "Инвентарь", "Inventar"))
                 ;
             section.AddToggle(preview, () => ModCore.Translate("Equipment panel", "Панель экипировки", "Ausrüstung"));
             section.AddToggle(arrange, () => ModCore.Translate("Automatically arrange worn equipment", "Автоматически размещать надетую экипировку", "Getragene Ausrüstung automatisch anordnen"));
             section.AddToggle(reservePickup, () => ModCore.Translate("Reserve equipment cells during pickup", "Резервировать ячейки экипировки при подборе", "Ausrüstungsplätze beim Aufheben reservieren"));
+            section.AddToggle(reserveChest, () => ModCore.Translate("Reserve equipment cells during chest transfer", "Резервировать ячейки при переносе из сундука", "Ausrüstungsplätze bei Truhentransfer reservieren"));
             view = new EquipmentPreview(m => Logger.LogInfo(m));
             drag = new EquipmentDrag(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
             drag.Install();

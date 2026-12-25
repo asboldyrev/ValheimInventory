@@ -121,6 +121,13 @@ Check(!ReservationPolicy.Fits(13,50,0,12),"No partial stack overflow");
 Check(ReservationPolicy.Fits(60,50,1,10),"Combine ordinary cell and existing stack");
 Console.WriteLine("Pickup reservation tests passed.");
 
+Check(ReservationPolicy.IsIncomingContainerTransfer(false,true,false,false),"Scope chest selection / quick transfer");
+Check(ReservationPolicy.IsIncomingContainerTransfer(true,false,true,true),"Scope chest-to-player drag");
+Check(!ReservationPolicy.IsIncomingContainerTransfer(true,true,false,false),"Do not scope player-to-chest drag");
+Check(!ReservationPolicy.IsIncomingContainerTransfer(true,false,true,false),"Do not scope player rearrangement");
+Check(!ReservationPolicy.IsIncomingContainerTransfer(false,false,true,false),"Do not scope player selection");
+Console.WriteLine("Chest transfer scope tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

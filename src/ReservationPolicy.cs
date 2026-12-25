@@ -29,6 +29,10 @@ namespace ValheimInventory
             return -1;
         }
 
+        internal static bool IsIncomingContainerTransfer(bool dragging, bool clickedContainer,
+            bool clickedPlayer, bool draggedFromContainer)
+            => dragging ? clickedPlayer && draggedFromContainer : clickedContainer;
+
         internal static bool Fits(int count, int maxStack, int emptyRegular, long existingStackSpace)
             => count > 0 && maxStack > 0 && emptyRegular >= 0 &&
                (long)emptyRegular * maxStack + Math.Max(0, existingStackSpace) >= count;

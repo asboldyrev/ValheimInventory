@@ -5,14 +5,16 @@ using HarmonyLib;
 
 namespace ValheimInventory
 {
-    // Restrict only synchronous ground-pickup operations. Never change m_width,
-    // m_height, or the inventory's item list, and never intercept load/craft/graves.
+    // Restrict synchronous ground pickup and recognized ordinary container UI transfers.
+    // Never change dimensions or the item list. Do not scope load, craft, graves or Take All.
     internal sealed class PickupReservation : IDisposable
     {
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private const string PatchId = InventoryPlugin.Guid + ".pickupreservation";
         private static PickupReservation current;
         [ThreadStatic] private static int depth;
+        [ThreadStatic] private static int chestDepth;
+        private bool loggedChestScope;
         private readonly InventoryPlugin plugin;
         private readonly Action<string> warn, log;
         private Harmony harmony;
@@ -65,9 +67,64 @@ namespace ValheimInventory
                 Patch(auto[0], prefix: nameof(EnterPickup), finalizer: nameof(ExitPickup));
                 foreach (var m in manual) Patch(m, prefix: nameof(EnterPickup), finalizer: nameof(ExitPickup));
                 log($"Pickup reservation installed: automatic={auto[0]}, manual={manual.Length}, find={find}, can={can}, add={add}, worldLevel={worldLevel != null}");
+                InstallChest();
             }
             catch (Exception e) { warn("Pickup reservation installation failed: " + e); Dispose(); }
         }
+
+        private void InstallChest()
+        {
+            // Patch only callbacks verified in Valheim 1.0.32. The original drag
+            // handler continues to validate explicit drops and perform equip actions.
+            var callbacks = typeof(InventoryGui).GetMethods(Flags)
+                .Where(m => !m.IsStatic && m.ReturnType == typeof(void) &&
+                    (m.Name == "OnSelectedItem" || m.Name == "OnReleasedItem") &&
+                    DragCallbackSignature.PositionIndex(m.GetParameters(), typeof(InventoryGrid),
+                        typeof(ItemDrop.ItemData), typeof(Vector2i)) >= 0).ToArray();
+            if (callbacks.Count(m => m.Name == "OnSelectedItem") != 1 ||
+                callbacks.Count(m => m.Name == "OnReleasedItem") != 1)
+            { warn("Chest reservation unavailable: unknown UI callback signatures."); return; }
+            foreach (var callback in callbacks)
+                Patch(callback, prefix: nameof(EnterChest), finalizer: nameof(ExitChest));
+            log("Chest reservation installed: " + string.Join(" | ", callbacks.Select(m => m.ToString())));
+        }
+
+        private static void EnterChest(InventoryGui __instance, object[] __args, out bool __state)
+        {
+            __state = false;
+            var owner = current;
+            var player = Player.m_localPlayer;
+            if (owner == null || !owner.plugin.ChestReservationEnabled || player == null ||
+                __args == null || __args.Length == 0 || !(__args[0] is InventoryGrid grid)) return;
+            try
+            {
+                var container = EquipmentPreview.Read(__instance, "m_currentContainer") as Container;
+                if (container == null || container.GetComponent<TombStone>() != null) return;
+                var source = container.GetInventory();
+                var target = EquipmentPreview.Read(grid, "m_inventory") as Inventory;
+                var personal = player.GetInventory();
+                if (source == null || target == null || personal == null || ReferenceEquals(source, personal)) return;
+                var visual = EquipmentPreview.Read(__instance, "m_dragGo") as UnityEngine.Object;
+                var dragSource = EquipmentPreview.Read(__instance, "m_dragInventory") as Inventory;
+                bool dragging = visual != null;
+                if (!ReservationPolicy.IsIncomingContainerTransfer(dragging, ReferenceEquals(target, source),
+                    ReferenceEquals(target, personal), ReferenceEquals(dragSource, source))) return;
+                if (!owner.loggedChestScope)
+                {
+                    owner.loggedChestScope = true;
+                    owner.log("Chest reservation: ordinary container UI transfer scope active.");
+                }
+                chestDepth++;
+                __state = true;
+            }
+            catch (Exception e)
+            {
+                owner.warn("Chest reservation context unavailable; native transfer preserved: " + e);
+            }
+        }
+
+        private static void ExitChest(bool __state)
+        { if (__state && chestDepth > 0) chestDepth--; }
 
         private static void EnterPickup(Humanoid __instance, out bool __state)
         {
@@ -84,7 +141,8 @@ namespace ValheimInventory
             occupied = null; w = 0; h = 0;
             var owner = current;
             var player = Player.m_localPlayer;
-            if (owner == null || depth == 0 || !owner.plugin.ReservationEnabled || player == null ||
+            if (owner == null || player == null ||
+                !((depth > 0 && owner.plugin.ReservationEnabled) || (chestDepth > 0 && owner.plugin.ChestReservationEnabled)) ||
                 !ReferenceEquals(inv, player.GetInventory())) return false;
             w = inv.GetWidth(); h = inv.GetHeight();
             if (w < 2 || h < 3 || w > 32 || h > 32 || w * h - SlotLayout.EquipmentCount < w) return false;
@@ -143,7 +201,7 @@ namespace ValheimInventory
             if (!fits && !current.loggedBlocked)
             {
                 current.loggedBlocked = true;
-                current.log("Pickup reservation: ordinary cells full; reserved equipment cells excluded.");
+                current.log((chestDepth > 0 ? "Chest reservation" : "Pickup reservation") + ": ordinary cells full; reserved equipment cells excluded.");
             }
             if (fits) current.loggedBlocked = false;
             return fits;

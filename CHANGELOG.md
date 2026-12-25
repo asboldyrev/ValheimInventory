@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9 — experimental
+- Extend reservation to ordinary container selection/release transfers with an independent setting.
+- Scope only incoming transfers from the current non-tombstone container; no change to Take All, crafting, save/load, grave retrieval or outgoing transfers.
+- Reuse the tested native free-slot and capacity hooks without resizing the inventory.
+- Add transfer-context tests and installation diagnostics.
+
 ## 0.1.8 — experimental
 - Scope equipment-cell reservation to local ground pickup only (automatic and recognized manual Pickup callbacks).
 - Preserve normal last-row cells, matching stack space and native capacity checks; refuse new stacks when ordinary cells are full.
