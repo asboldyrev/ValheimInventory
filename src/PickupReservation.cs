@@ -6,7 +6,8 @@ using HarmonyLib;
 namespace ValheimInventory
 {
     // Restrict synchronous ground pickup and recognized ordinary container UI transfers.
-    // Never change dimensions or the item list. Do not scope load, craft, graves or Take All.
+    // Includes ordinary-container Take All. Never change dimensions or the item list.
+    // Do not scope load, craft or graves.
     internal sealed class PickupReservation : IDisposable
     {
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -68,6 +69,7 @@ namespace ValheimInventory
                 foreach (var m in manual) Patch(m, prefix: nameof(EnterPickup), finalizer: nameof(ExitPickup));
                 log($"Pickup reservation installed: automatic={auto[0]}, manual={manual.Length}, find={find}, can={can}, add={add}, worldLevel={worldLevel != null}");
                 InstallChest();
+                InstallTakeAll();
             }
             catch (Exception e) { warn("Pickup reservation installation failed: " + e); Dispose(); }
         }
@@ -89,12 +91,44 @@ namespace ValheimInventory
             log("Chest reservation installed: " + string.Join(" | ", callbacks.Select(m => m.ToString())));
         }
 
+        private void InstallTakeAll()
+        {
+            var method = Exact(typeof(InventoryGui), "OnTakeAll", typeof(void));
+            if (method == null)
+            { warn("Take All reservation unavailable: unknown OnTakeAll signature."); return; }
+            Patch(method, prefix: nameof(EnterTakeAll), finalizer: nameof(ExitChest));
+            log("Take All reservation installed: " + method);
+        }
+
+        private static void EnterTakeAll(InventoryGui __instance, out bool __state)
+        {
+            __state = false;
+            var owner = current;
+            var player = Player.m_localPlayer;
+            if (owner == null || !owner.plugin.ReservationEnabled || player == null) return;
+            try
+            {
+                var container = EquipmentPreview.Read(__instance, "m_currentContainer") as Container;
+                if (container == null || container.GetComponent<TombStone>() != null) return;
+                var source = container.GetInventory();
+                var personal = player.GetInventory();
+                if (source == null || personal == null || ReferenceEquals(source, personal)) return;
+                chestDepth++;
+                __state = true;
+                owner.log("Take All reservation: ordinary container scope active.");
+            }
+            catch (Exception e)
+            {
+                owner.warn("Take All reservation context unavailable; native transfer preserved: " + e);
+            }
+        }
+
         private static void EnterChest(InventoryGui __instance, object[] __args, out bool __state)
         {
             __state = false;
             var owner = current;
             var player = Player.m_localPlayer;
-            if (owner == null || !owner.plugin.ChestReservationEnabled || player == null ||
+            if (owner == null || !owner.plugin.ReservationEnabled || player == null ||
                 __args == null || __args.Length == 0 || !(__args[0] is InventoryGrid grid)) return;
             try
             {
@@ -142,7 +176,7 @@ namespace ValheimInventory
             var owner = current;
             var player = Player.m_localPlayer;
             if (owner == null || player == null ||
-                !((depth > 0 && owner.plugin.ReservationEnabled) || (chestDepth > 0 && owner.plugin.ChestReservationEnabled)) ||
+                !owner.plugin.ReservationEnabled || (depth == 0 && chestDepth == 0) ||
                 !ReferenceEquals(inv, player.GetInventory())) return false;
             w = inv.GetWidth(); h = inv.GetHeight();
             if (w < 2 || h < 3 || w > 32 || h > 32 || w * h - SlotLayout.EquipmentCount < w) return false;

@@ -128,6 +128,12 @@ Check(!ReservationPolicy.IsIncomingContainerTransfer(true,false,true,false),"Do 
 Check(!ReservationPolicy.IsIncomingContainerTransfer(false,false,true,false),"Do not scope player selection");
 Console.WriteLine("Chest transfer scope tests passed.");
 
+Check(ReservationPolicy.Migrate(true,true),"Both enabled remain enabled");
+Check(!ReservationPolicy.Migrate(true,false),"Respect old chest opt-out");
+Check(!ReservationPolicy.Migrate(false,true),"Respect old pickup opt-out");
+Check(!ReservationPolicy.Migrate(false,false),"Both disabled remain disabled");
+Console.WriteLine("Unified reservation migration tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

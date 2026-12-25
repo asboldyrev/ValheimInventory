@@ -1,7 +1,7 @@
 {
   "name": "ValheimInventory",
-  "version_number": "0.1.9",
-  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.9",
+  "version_number": "0.1.10",
+  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.10",
   "description": "Experimental standard-capacity equipment panel and automatic worn-item arrangement.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360",

@@ -4,6 +4,8 @@ namespace ValheimInventory
 {
     internal static class ReservationPolicy
     {
+        internal static bool Migrate(bool oldPickup, bool oldChest) => oldPickup && oldChest;
+
         internal static int CountFree(bool[] occupied, int width, int height)
         {
             int end = checked(width * height) - SlotLayout.EquipmentCount;

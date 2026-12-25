@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.10 — experimental
+- Unify pickup and chest reservation into one setting for all supported reservation contexts.
+- Migrate previous values conservatively (either old opt-out disables the new setting); existing unified value wins. Remove obsolete keys.
+- Scope ordinary-container Take All to the existing native capacity hooks; explicitly exclude tombstones. Runtime bulk-transfer behavior needs testing.
+- Future crafting and other reservation contexts must use the same setting, not independent user switches.
+- Equipment type validation and automatic arrangement remain independent of capacity reservation.
+
 ## 0.1.9 — experimental
 - Extend reservation to ordinary container selection/release transfers with an independent setting.
 - Scope only incoming transfers from the current non-tombstone container; no change to Take All, crafting, save/load, grave retrieval or outgoing transfers.
