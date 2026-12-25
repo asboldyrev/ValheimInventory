@@ -32,6 +32,7 @@ namespace ValheimInventory
         private Vector2 origin, pitch;
         private bool reported;
         private object activeGrid;
+        internal bool Active => cells.Count == SlotLayout.EquipmentCount && first != null && first.gameObject.activeInHierarchy;
 
         internal EquipmentPreview(Action<string> log) { this.log = log; }
 

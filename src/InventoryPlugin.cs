@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.4";
+        public const string Version = "0.1.5";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange;
         private float nextArrange;
@@ -24,6 +24,8 @@ namespace ValheimInventory
         private bool? lastArrangeEnabled;
         private EquipmentPreview view;
         private bool failed;
+        private EquipmentDrag drag;
+        internal bool DragEnabled => !failed && !arrangeFailed && preview.Value && arrange.Value && !ModCore.SettingsOpen && view != null && view.Active;
 
         private void Awake()
         {
@@ -40,6 +42,8 @@ namespace ValheimInventory
             section.AddToggle(preview, () => ModCore.Translate("Equipment panel", "Панель экипировки", "Ausrüstung"));
             section.AddToggle(arrange, () => ModCore.Translate("Automatically arrange worn equipment", "Автоматически размещать надетую экипировку", "Getragene Ausrüstung automatisch anordnen"));
             view = new EquipmentPreview(m => Logger.LogInfo(m));
+            drag = new EquipmentDrag(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
+            drag.Install();
             Logger.LogInfo("ValheimInventory " + Version + ": standard mode; native inventory coordinates only.");
         }
 
@@ -75,6 +79,6 @@ namespace ValheimInventory
         }
 
         private void OnDisable() { view?.Restore(); }
-        private void OnDestroy() { view?.Restore(); registration?.Dispose(); }
+        private void OnDestroy() { drag?.Dispose(); view?.Restore(); registration?.Dispose(); }
     }
 }

@@ -68,6 +68,17 @@ Check(legacy.Calls == 1, "Legacy zero-argument invocation");
 Check(NativeInventoryChanged.Resolve(typeof(UnknownChanged)) == null, "Unknown signature rejected");
 Console.WriteLine("Native notification tests passed.");
 
+Check(EquipmentDragRules.Decide(true,true,-1,0,0,false,true,0,true,false)==DragDecision.EquipDragged,"Replace helmet");
+Check(EquipmentDragRules.Decide(true,true,-1,0,-1,false,false,-1,false,false)==DragDecision.Reject,"Reject material");
+Check(EquipmentDragRules.Decide(true,true,-1,0,1,false,false,-1,false,false)==DragDecision.Reject,"Reject wrong equipment");
+Check(EquipmentDragRules.Decide(true,true,0,-1,0,true,false,-1,false,false)==DragDecision.UnequipDragged,"Drag to unequip");
+Check(EquipmentDragRules.Decide(true,true,0,-1,0,true,true,0,false,false)==DragDecision.EquipTarget,"Swap equip from paperdoll");
+Check(EquipmentDragRules.Decide(true,true,0,-1,0,true,true,-1,false,false)==DragDecision.Reject,"Prevent swapping material into paperdoll");
+Check(EquipmentDragRules.Decide(false,true,-1,0,0,false,false,-1,false,false)==DragDecision.Reject,"Container equip deferred");
+Check(EquipmentDragRules.Decide(true,false,0,-1,0,true,false,-1,false,false)==DragDecision.Native,"Native transfer to empty chest");
+Check(EquipmentDragRules.Decide(true,true,0,0,0,true,true,0,true,true)==DragDecision.Native,"Cancel same-cell drag");
+Console.WriteLine("Equipment drag decision tests passed.");
+
 sealed class PrivateChanged
 {
     public int Calls;

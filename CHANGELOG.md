@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5 — experimental
+- Reject invalid drag targets in equipment cells and unsafe swaps.
+- Drag matching items from player inventory to equip using the native animated action queue.
+- Drag worn items toward empty regular cells to unequip; arrangement selects a free regular cell.
+- Drag worn items onto unworn same-type items to request replacement.
+- Container-to-equipment direct drops deferred; use normal inventory first.
+- No changes to capacity, pickup reservation, or quick slots.
+
 ## 0.1.4 — experimental
 - Fix runtime MethodAccessException on private Inventory.Changed(bool,bool).
 - Resolve exact runtime signature and optional defaults before moving items; support legacy no-argument method.
