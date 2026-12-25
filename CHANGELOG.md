@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.11 — experimental
+- Apply the unified equipment reservation to new fixed-output crafting via a preflight before native DoCrafting.
+- Count already-empty ordinary cells conservatively, including batch output; prefer regular cells during native placement.
+- Do not reject item additions or capacity checks after crafting starts. Retain vanilla placement fallback if an unexpected shortage occurs.
+- Leave upgrades, variable-output recipes, grave recovery and save/load on native behavior; no new setting.
+- Add quantity and overflow regression tests.
+
 ## 0.1.10 — experimental
 - Unify pickup and chest reservation into one setting for all supported reservation contexts.
 - Migrate previous values conservatively (either old opt-out disables the new setting); existing unified value wins. Remove obsolete keys.

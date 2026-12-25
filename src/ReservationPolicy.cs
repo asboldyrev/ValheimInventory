@@ -6,6 +6,16 @@ namespace ValheimInventory
     {
         internal static bool Migrate(bool oldPickup, bool oldChest) => oldPickup && oldChest;
 
+        // Conservative new-craft preflight: count only completely empty cells,
+        // never space that might appear later when ingredients are consumed.
+        internal static int RequiredCraftCells(int amount, int multiplier, int maxStack)
+        {
+            if (amount < 1 || multiplier < 1 || maxStack < 1) return -1;
+            long total = (long)amount * multiplier;
+            long slots = (total + maxStack - 1L) / maxStack;
+            return slots > int.MaxValue ? int.MaxValue : (int)slots;
+        }
+
         internal static int CountFree(bool[] occupied, int width, int height)
         {
             int end = checked(width * height) - SlotLayout.EquipmentCount;

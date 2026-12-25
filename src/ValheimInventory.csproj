@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>ValheimInventory</AssemblyName>
     <RootNamespace>ValheimInventory</RootNamespace>
-    <Version>0.1.10</Version>
+    <Version>0.1.11</Version>
     <CoreRoot Condition="'$(CoreRoot)' == ''">../../ValheimModCore</CoreRoot>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>

@@ -134,6 +134,16 @@ Check(!ReservationPolicy.Migrate(false,true),"Respect old pickup opt-out");
 Check(!ReservationPolicy.Migrate(false,false),"Both disabled remain disabled");
 Console.WriteLine("Unified reservation migration tests passed.");
 
+Check(ReservationPolicy.RequiredCraftCells(1,1,1)==1,"New equipment requires one regular cell");
+Check(ReservationPolicy.RequiredCraftCells(20,1,100)==1,"Craft stack requires one cell");
+Check(ReservationPolicy.RequiredCraftCells(20,6,100)==2,"Batch craft rounds up");
+Check(ReservationPolicy.RequiredCraftCells(1,4,1)==4,"Batch unstackable items");
+Check(ReservationPolicy.RequiredCraftCells(0,1,50)==-1,"Reject invalid recipe amount");
+Check(ReservationPolicy.RequiredCraftCells(1,0,50)==-1,"Reject invalid batch amount");
+Check(ReservationPolicy.RequiredCraftCells(1,1,0)==-1,"Reject invalid max stack");
+Check(ReservationPolicy.RequiredCraftCells(int.MaxValue,int.MaxValue,1)==int.MaxValue,"Capacity arithmetic saturates");
+Console.WriteLine("New craft capacity tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

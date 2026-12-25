@@ -7,7 +7,8 @@ namespace ValheimInventory
 {
     // Restrict synchronous ground pickup and recognized ordinary container UI transfers.
     // Includes ordinary-container Take All. Never change dimensions or the item list.
-    // Do not scope load, craft or graves.
+    // New-item crafting has a conservative preflight and free-slot preference only.
+    // Never restrict upgrade, save/load or grave recovery.
     internal sealed class PickupReservation : IDisposable
     {
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -15,6 +16,9 @@ namespace ValheimInventory
         private static PickupReservation current;
         [ThreadStatic] private static int depth;
         [ThreadStatic] private static int chestDepth;
+        [ThreadStatic] private static int craftDepth;
+        private FieldInfo craftRecipe, craftUpgrade, multiCrafting, multiAmount;
+        private bool loggedUnknownCraft, loggedCraftFallback;
         private bool loggedChestScope;
         private readonly InventoryPlugin plugin;
         private readonly Action<string> warn, log;
@@ -70,6 +74,7 @@ namespace ValheimInventory
                 log($"Pickup reservation installed: automatic={auto[0]}, manual={manual.Length}, find={find}, can={can}, add={add}, worldLevel={worldLevel != null}");
                 InstallChest();
                 InstallTakeAll();
+                InstallCraft();
             }
             catch (Exception e) { warn("Pickup reservation installation failed: " + e); Dispose(); }
         }
@@ -99,6 +104,120 @@ namespace ValheimInventory
             Patch(method, prefix: nameof(EnterTakeAll), finalizer: nameof(ExitChest));
             log("Take All reservation installed: " + method);
         }
+
+        private void InstallCraft()
+        {
+            var methods = typeof(InventoryGui).GetMethods(Flags).Where(m => !m.IsStatic &&
+                m.Name == "DoCrafting" && m.ReturnType == typeof(void) &&
+                m.GetParameters().Length >= 1 && m.GetParameters()[0].ParameterType == typeof(Player)).ToArray();
+            craftRecipe = typeof(InventoryGui).GetField("m_craftRecipe", Flags);
+            craftUpgrade = typeof(InventoryGui).GetField("m_craftUpgradeItem", Flags);
+            multiCrafting = typeof(InventoryGui).GetField("m_multiCrafting", Flags);
+            multiAmount = typeof(InventoryGui).GetField("m_multiCraftAmount", Flags);
+            if (methods.Length != 1 || craftRecipe == null || craftRecipe.FieldType != typeof(Recipe) ||
+                craftUpgrade == null || craftUpgrade.FieldType != typeof(ItemDrop.ItemData))
+            { warn("Craft reservation unavailable: unknown crafting API."); return; }
+            Patch(methods[0], prefix: nameof(EnterCraft), finalizer: nameof(ExitCraft));
+            log($"Craft reservation installed: {methods[0]}, batch={multiCrafting != null && multiAmount != null}");
+        }
+
+        private void UnknownCraft(string reason)
+        {
+            if (loggedUnknownCraft) return;
+            loggedUnknownCraft = true;
+            warn("Craft reservation: native behavior preserved for unsupported recipe/API: " + reason);
+        }
+
+        private static bool EnterCraft(InventoryGui __instance, Player __0, out bool __state)
+        {
+            __state = false;
+            var owner = current;
+            if (owner == null || !owner.plugin.ReservationEnabled || __0 == null ||
+                !ReferenceEquals(__0, Player.m_localPlayer)) return true;
+            try
+            {
+                // Upgrades may remove the original before adding its replacement.
+                // Do not constrain any part of that transaction yet.
+                if (owner.craftUpgrade.GetValue(__instance) != null) return true;
+                var recipe = owner.craftRecipe.GetValue(__instance) as Recipe;
+                if (recipe == null) return true;
+                if (!(EquipmentPreview.Read(recipe, "m_requireOnlyOneIngredient") is bool variable) || variable)
+                { owner.UnknownCraft("variable ingredient output"); return true; }
+                var prefab = EquipmentPreview.Read(recipe, "m_item") as ItemDrop;
+                var item = EquipmentPreview.Read(prefab, "m_itemData") as ItemDrop.ItemData;
+                if (item == null || item.m_shared == null ||
+                    !(EquipmentPreview.Read(recipe, "m_amount") is int amount))
+                { owner.UnknownCraft("missing result quantity"); return true; }
+                int multiplier = 1;
+                if (owner.multiCrafting != null || owner.multiAmount != null)
+                {
+                    if (owner.multiCrafting == null || owner.multiAmount == null ||
+                        !(owner.multiCrafting.GetValue(__instance) is bool batch))
+                    { owner.UnknownCraft("batch fields"); return true; }
+                    if (batch)
+                    {
+                        if (!(owner.multiAmount.GetValue(__instance) is int n) || n < 1)
+                        { owner.UnknownCraft("batch amount"); return true; }
+                        multiplier = n;
+                    }
+                }
+                var inv = __0.GetInventory();
+                if (inv == null || !ReadGrid(inv, out var occupied, out int w, out int h))
+                    return true;
+                int required = ReservationPolicy.RequiredCraftCells(amount, multiplier, item.m_shared.m_maxStackSize);
+                if (required < 1)
+                { owner.UnknownCraft("invalid output capacity"); return true; }
+                int empty = ReservationPolicy.CountFree(occupied,w,h);
+                // Only count cells already empty. Do not predict ingredient consumption,
+                // or assume existing stacks are mergeable with the crafted result.
+                if (empty < required)
+                {
+                    owner.log($"Craft reservation: blocked before native craft; regular free={empty}, required={required}.");
+                    owner.ShowNoRoom(__0);
+                    return false;
+                }
+                craftDepth++;
+                __state = true;
+                owner.log($"Craft reservation: preflight passed; regular free={empty}, required={required}.");
+                return true;
+            }
+            catch (Exception e)
+            {
+                owner.UnknownCraft(e.GetType().Name + ": " + e.Message);
+                return true;
+            }
+        }
+
+        private void ShowNoRoom(Player player)
+        {
+            // Call the vanilla message API reflectively: publicized references
+            // do not guarantee runtime accessibility or optional parameters.
+            try
+            {
+                for (Type t = player.GetType(); t != null; t = t.BaseType)
+                {
+                    var method = t.GetMethods(Flags | BindingFlags.DeclaredOnly).FirstOrDefault(m =>
+                    {
+                        var p = m.GetParameters();
+                        return m.Name == "Message" && !m.IsStatic && p.Length >= 2 &&
+                            p[0].ParameterType.IsEnum && p[0].ParameterType.Name == "MessageType" &&
+                            p[1].ParameterType == typeof(string) && DragCallbackSignature.OptionalTail(p,2);
+                    });
+                    if (method == null) continue;
+                    var parameters = method.GetParameters();
+                    var args = new object[parameters.Length];
+                    args[0] = Enum.Parse(parameters[0].ParameterType, "Center");
+                    args[1] = "$msg_noroom";
+                    for (int i=2; i<args.Length; i++) args[i] = parameters[i].DefaultValue;
+                    method.Invoke(player,args);
+                    return;
+                }
+            }
+            catch (Exception e) { warn("Craft reservation: could not show no-room message: " + e.Message); }
+        }
+
+        private static void ExitCraft(bool __state)
+        { if (__state && craftDepth > 0) craftDepth--; }
 
         private static void EnterTakeAll(InventoryGui __instance, out bool __state)
         {
@@ -170,14 +289,20 @@ namespace ValheimInventory
         private static void ExitPickup(bool __state)
         { if (__state && depth > 0) depth--; }
 
-        private static bool Snapshot(Inventory inv, out bool[] occupied, out int w, out int h)
+        private static bool Snapshot(Inventory inv, out bool[] occupied, out int w, out int h, bool includeCraft = false)
         {
             occupied = null; w = 0; h = 0;
             var owner = current;
             var player = Player.m_localPlayer;
             if (owner == null || player == null ||
-                !owner.plugin.ReservationEnabled || (depth == 0 && chestDepth == 0) ||
+                !owner.plugin.ReservationEnabled || (depth == 0 && chestDepth == 0 && (!includeCraft || craftDepth == 0)) ||
                 !ReferenceEquals(inv, player.GetInventory())) return false;
+            return ReadGrid(inv, out occupied, out w, out h);
+        }
+
+        private static bool ReadGrid(Inventory inv, out bool[] occupied, out int w, out int h)
+        {
+            occupied = null;
             w = inv.GetWidth(); h = inv.GetHeight();
             if (w < 2 || h < 3 || w > 32 || h > 32 || w * h - SlotLayout.EquipmentCount < w) return false;
             occupied = new bool[w*h];
@@ -195,11 +320,24 @@ namespace ValheimInventory
 
         private static void FindPostfix(Inventory __instance, bool __0, ref Vector2i __result)
         {
-            if (!Snapshot(__instance, out var occupied, out int w, out int h)) return;
+            if (!Snapshot(__instance, out var occupied, out int w, out int h, includeCraft: true)) return;
             if (__result.x < 0 || __result.y < 0) return;
             int index = __result.y * w + __result.x;
             if (index < w*h - SlotLayout.EquipmentCount) return;
             int next = ReservationPolicy.FindFree(occupied,w,h,__0);
+            // Once native crafting has begun, do not introduce a new failure
+            // after materials may have been consumed. If another patch or an
+            // unexpected output count used the reserved free space, keep vanilla's
+            // result rather than risk destroying or dropping a crafted item.
+            if (next < 0 && craftDepth > 0 && depth == 0 && chestDepth == 0)
+            {
+                if (!current.loggedCraftFallback)
+                {
+                    current.loggedCraftFallback = true;
+                    current.warn("Craft reservation: native fallback preserved to protect crafted output.");
+                }
+                return;
+            }
             __result = next < 0 ? new Vector2i(-1,-1) : new Vector2i(next%w,next/w);
         }
 
