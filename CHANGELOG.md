@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — experimental
+- Replace legacy mouse input and stale drag reference guard with native drag visual.
+- Recognize native equipped state and item equipped flag.
+- Notify inventory via native Changed API directly; log scan, blockers and movements.
+- Keep layout and capacity unchanged from 0.1.2.
+
 ## 0.1.2 — experimental
 - Native-style equipment background, adjusted position and readable heading.
 - Automatically arrange worn equipment within existing grid; no item creation, deletion, drop or capacity changes.

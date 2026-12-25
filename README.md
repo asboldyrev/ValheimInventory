@@ -1,8 +1,10 @@
 # ValheimInventory
 
-Client-only inventory improvements. Experimental 0.1.2; requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.3; requires ValheimModCore 0.2.1 or later compatible API.
 
 ## Test
+
+If worn equipment does not move, capture BepInEx lines containing ValheimInventory, Equipment scan, Worn item and Equipment arrangement. This build logs the actual guard state and item classification.
 
 Disable EquipmentAndQuickSlots and other slot mods. Back up your character first. Open inventory. Worn items of the six supported types move to the matching equipment cell. Unequipped items move to empty regular cells where available; if the grid is full, overflow stays visible and nothing is dropped. Existing inventory coordinates are rearranged without creating, deleting or cloning items. This changes vanilla item positions, but not capacity or save format.
 

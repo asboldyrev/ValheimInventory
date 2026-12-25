@@ -15,11 +15,13 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange;
         private float nextArrange;
         private bool arrangeFailed;
+        private readonly EquipmentArrange arranger = new EquipmentArrange();
+        private bool? lastArrangeEnabled;
         private EquipmentPreview view;
         private bool failed;
 
@@ -44,10 +46,17 @@ namespace ValheimInventory
         private void LateUpdate()
         {
             if (view == null || failed) return;
+            bool arrangementEnabled = preview.Value && arrange.Value;
+            if (lastArrangeEnabled != arrangementEnabled)
+            {
+                lastArrangeEnabled = arrangementEnabled;
+                Logger.LogInfo("Equipment arrangement: " + (arrangementEnabled ? "enabled" : "disabled by settings"));
+                if (arrangementEnabled) { arrangeFailed = false; arranger.Reset(); }
+            }
             if (preview.Value && arrange.Value && !arrangeFailed && !ModCore.SettingsOpen && Time.realtimeSinceStartup >= nextArrange)
             {
                 nextArrange = Time.realtimeSinceStartup + .35f;
-                try { EquipmentArrange.Tick(Player.m_localPlayer); }
+                try { arranger.Tick(Player.m_localPlayer, m => Logger.LogInfo(m)); }
                 catch (Exception e) { arrangeFailed = true; Logger.LogWarning("Equipment arrangement disabled: " + e); }
             }
             try
