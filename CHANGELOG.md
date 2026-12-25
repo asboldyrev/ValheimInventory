@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6 — experimental
+- Route drag equip/unequip through the native inventory right-click callback instead of inspecting the private action queue.
+- Resolve actual callback signatures, including optional trailing arguments; detect both setup parameter orders.
+- Handle the native release callback when its signature matches, as well as selection.
+- Log runtime API signatures, relevant drag decisions and native action requests.
+- Keep arrangement, slot policy, capacity and visuals unchanged.
+
 ## 0.1.5 — experimental
 - Reject invalid drag targets in equipment cells and unsafe swaps.
 - Drag matching items from player inventory to equip using the native animated action queue.

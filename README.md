@@ -1,6 +1,6 @@
 # ValheimInventory
 
-Client-only inventory improvements. Experimental 0.1.5; requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.6; requires ValheimModCore 0.2.1 or later compatible API.
 
 ## Test
 
@@ -13,3 +13,5 @@ Check the panel, armor/weight badges, equipping/unequipping, replacement, full i
 CI tests pure ordering and compiles DLL. Runtime behavior needs in-game validation. No public release yet. Expanded capacity and virtual quick slots are future milestones.
 
 Build with .NET 8 and Core at 7da3eec3c038f7e6332f8f7e0ba35b85ec2a7f5c.
+
+For drag issues, send BepInEx lines containing `Equipment drag`. The log includes callback signatures, relevant decisions and native right-click requests. The game runtime still needs validation.
