@@ -10,16 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: asboldyrev/ValheimModCore
+          ref: 7da3eec3c038f7e6332f8f7e0ba35b85ec2a7f5c
+          path: _core
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
       - run: dotnet run --project tests/InventoryTests/InventoryTests.csproj -c Release
-      - run: dotnet restore src/ValheimInventory.csproj --configfile src/NuGet.Config
-      - run: dotnet build src/ValheimInventory.csproj -c Release --no-restore
+      - run: dotnet restore src/ValheimInventory.csproj --configfile src/NuGet.Config -p:CoreRoot="${{ github.workspace }}/_core"
+      - run: dotnet build src/ValheimInventory.csproj -c Release --no-restore -p:CoreRoot="${{ github.workspace }}/_core"
       - run: python3 package_mod.py
       - uses: actions/upload-artifact@v4
         with:
-          name: ValheimInventory-0.1.0
+          name: ValheimInventory-0.1.1
           path: |
             src/bin/Release/net462/ValheimInventory.dll
             README.md
@@ -27,6 +32,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: ValheimInventory-0.1.0-Thunderstore
+          name: ValheimInventory-0.1.1-Thunderstore
           path: dist/*.zip
           if-no-files-found: error

@@ -1,9 +1,10 @@
 {
   "name": "ValheimInventory",
-  "version_number": "0.1.0",
-  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.0",
-  "description": "Experimental client-only inventory foundation. Read-only diagnostics; no inventory changes yet.",
+  "version_number": "0.1.1",
+  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.1",
+  "description": "Experimental native inventory equipment layout preview. No item or save changes.",
   "dependencies": [
-    "denikson-BepInExPack_Valheim-5.4.2360"
+    "denikson-BepInExPack_Valheim-5.4.2360",
+    "asboldyrev-ValheimModCore-0.2.1"
   ]
 }
