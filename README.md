@@ -1,14 +1,14 @@
 # ValheimInventory
 
-Client-only inventory improvements. Experimental 0.1.14; requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.15; requires ValheimModCore 0.2.1 or later compatible API.
 
-## Virtual quick slots (0.1.14)
+## Virtual quick slots
 
 Three virtual slots are enabled by default, configurable from zero to eight in Escape → Mod settings → ValheimInventory → Quick slots. The first three use F6, F7 and F8 by default; additional shortcuts are initially unassigned. All can be individually reconfigured through Core. Core detects conflicts with other registered mod shortcuts, not every vanilla or external shortcut.
 
 - Open inventory. Pick up an item from an ordinary player inventory cell with the native cursor drag, then press the desired slot key or click the corresponding virtual slot. The native drag is cancelled and only the coordinate is saved; the item stays in its original inventory cell. Direct mouse drops depend on Unity UI event delivery; the key/click workflow is primary.
-- Right-click an inventory quick slot to clear its reference, or use Clear all bindings in settings.
-- Close inventory. The key uses the **current** item in that cell via native Humanoid.UseItem; an empty/unassigned slot does nothing. Moving/replacing/consuming the item does not move the binding. Equipment cells and container items cannot be bound. The HUD shows icons and stack counts.
+- Right-click an inventory quick slot to clear its reference, or use Clear all bindings in settings. Inventory quick slots have a common background using the native inventory panel's runtime style, with a compact hint inside.
+- Close inventory. The key uses the **current** item in that cell via native Humanoid.UseItem; an empty/unassigned slot does nothing. Moving/replacing/consuming the item does not move the binding. Equipment cells and container items cannot be bound. The HUD shows larger icons and stack counts on translucent tiles. HUD position is configurable: **Top** (default, below the measured vanilla hotbar with clearance) or **Bottom** (right of visible guardian power / health and food). If compatible bottom anchors or usable space are unavailable, fall back to Top without changing the saved preference.
 - Bindings are local BepInEx configuration coordinates shared across characters; there is no item data in the config, no character-save changes and no extra capacity. Disabling slots with the count preserves their bindings. An out-of-range or reserved coordinate is inactive until valid again.
 - Runtime input and UI positioning (including purchased rows and different HUD scales) need game testing. Settings, chat, console, map, radial menu and inventory block normal hotkey item use; inventory allows binding only.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.15 — experimental
+- Add a fitted shared inventory quick-slot background and compact instructions; use the native inventory skin at runtime.
+- Improve HUD tile transparency, icon size and label contrast.
+- Add a persisted Top / Bottom HUD position in Core settings. Top aligns below actual native hotbar bounds; Bottom aligns beside guardian power or the health / food group with width fitting and a safe top fallback.
+- Preserve bindings, count, native use, inventory interaction and all reservation behavior. Add layout geometry tests.
+
 ## 0.1.14 — experimental
 - Add capacity-neutral, coordinate-bound virtual quick slots (default three, configurable 0–8).
 - Use Core hotkeys (F6–F8 initially; additional slots unassigned), native item use and native drag cancellation. Bind via selected ordinary inventory item; clear via RMB or settings.

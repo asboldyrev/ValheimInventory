@@ -15,6 +15,8 @@ namespace ValheimInventory
         private readonly InventoryPlugin plugin;
         private readonly Action<string> log, warn;
         private readonly ConfigEntry<int> count;
+        private readonly ConfigEntry<QuickSlotHudPosition> hudPosition;
+        private string lastLayout;
         private readonly ConfigEntry<KeyboardShortcut>[] keys = new ConfigEntry<KeyboardShortcut>[QuickSlotBinding.Maximum];
         private readonly ConfigEntry<string>[] cells = new ConfigEntry<string>[QuickSlotBinding.Maximum];
         private readonly QuickSlotDisplay display;
@@ -24,12 +26,19 @@ namespace ValheimInventory
         private bool lastInventoryVisible;
         private int lastCount;
         internal int Count => QuickSlotBinding.Count(count.Value);
+        internal QuickSlotHudPosition HudPosition => hudPosition.Value;
         internal QuickSlots(InventoryPlugin plugin, ConfigFile config, ModRegistration registration, Action<string> log, Action<string> warn)
         {
             this.plugin = plugin; this.log = log; this.warn = warn;
             count = config.Bind("Quick slots", "Count", 3, new ConfigDescription("Number of virtual shortcuts, not extra inventory cells.", new AcceptableValueRange<int>(0, QuickSlotBinding.Maximum)));
             var section = registration.AddSection(() => ModCore.Translate("Quick slots","Быстрые слоты","Schnellplätze"));
             section.AddSlider(count, () => ModCore.Translate("Slot count","Количество слотов","Anzahl der Plätze"), 0, QuickSlotBinding.Maximum);
+            hudPosition = config.Bind("Quick slots", "HUD position", QuickSlotHudPosition.Top, "Top below the main hotbar or Bottom beside the health / guardian power HUD.");
+            section.AddChoice(hudPosition, () => ModCore.Translate("HUD position","Положение на экране","HUD-Position"),
+                new[] { QuickSlotHudPosition.Top, QuickSlotHudPosition.Bottom },
+                v => v == QuickSlotHudPosition.Top
+                    ? ModCore.Translate("Top (below hotbar)","Сверху (под панелью)","Oben (unter Schnellleiste)")
+                    : ModCore.Translate("Bottom (near health)","Снизу (рядом со здоровьем)","Unten (bei Gesundheit)"));
             var defaults = new[] { KeyCode.F6, KeyCode.F7, KeyCode.F8 };
             for (int i = 0; i < keys.Length; i++)
             {
@@ -138,6 +147,13 @@ namespace ValheimInventory
         {
             if (!Active(slot) || !InventoryGui.IsVisible()) return;
             cells[slot].Value = "";
+        }
+
+        internal void ReportLayout(string layout)
+        {
+            if (layout == lastLayout) return;
+            lastLayout = layout;
+            log("Quick slots: HUD layout " + layout + ".");
         }
 
         internal void Tick()

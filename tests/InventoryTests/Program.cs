@@ -237,6 +237,27 @@ items[10]=null;
 Check(QuickSlotBinding.TryResolve(shortcut,8,4,out cx,out cy) && items[cy*8+cx]==null,"Empty cell retains binding");
 Console.WriteLine("Virtual quick-slot binding tests passed.");
 
+Check(QuickSlotLayout.RowWidth(0,70f,80f)==0f,"No quick-slot area when disabled");
+Check(QuickSlotLayout.RowWidth(1,70f,80f)==70f,"One slot has no trailing gap");
+Check(QuickSlotLayout.RowWidth(3,70f,80f)==230f,"Three slots use actual content width");
+Check(QuickSlotLayout.PanelWidth(1,70f,80f,8f)==218f,"Inventory panel retains room for compact instructions");
+for (int count=1;count<=8;count++)
+{
+    float size=69f,step=75f,padding=9f;
+    float width=QuickSlotLayout.RowWidth(count,size,step);
+    Check(QuickSlotLayout.PanelWidth(count,size,step,padding)>=width+2*padding,"Background encloses all slots");
+    float lower=-52f,gap=10f,top=QuickSlotLayout.Below(lower,gap);
+    Check(top<lower && lower-top==gap,"Top strip is entirely below native hotbar");
+    float right=140f,center=-290f;
+    float left=QuickSlotLayout.Beside(right,gap), besideTop=QuickSlotLayout.CenteredTop(center,size);
+    Check(left>=right+gap && besideTop-size*.5f==center,"Bottom strip clears adjacent power and aligns centers");
+    float available=width*.8f,scale=QuickSlotLayout.FitScale(width,available);
+    Check(Math.Abs(scale-.8f)<.0001f && QuickSlotLayout.RowWidth(count,size*scale,step*scale)<=available+.0001f,
+        "Scale row to fit available HUD width");
+}
+Check(QuickSlotLayout.FitScale(80f,100f)==1f && QuickSlotLayout.FitScale(80f,-10f)==0f,"Never enlarge or choose negative fit scale");
+Console.WriteLine("Quick-slot visual layout tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

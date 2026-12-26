@@ -1,7 +1,7 @@
 {
   "name": "ValheimInventory",
-  "version_number": "0.1.14",
-  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.14",
+  "version_number": "0.1.15",
+  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.15",
   "description": "Experimental standard-capacity equipment panel and virtual quick slots.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360",
