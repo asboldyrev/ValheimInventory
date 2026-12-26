@@ -7,6 +7,8 @@ namespace ValheimInventory
     internal sealed class EquipmentArrange
     {
         private static readonly string[] Types = { "Helmet", "Chest", "Legs", "Shoulder", "Utility", "Trinket" };
+        internal static int EquipmentKind(ItemDrop.ItemData item) => item?.m_shared == null
+            ? -1 : Array.IndexOf(Types, item.m_shared.m_itemType.ToString());
         private string lastStatus;
         private Player observedPlayer;
         private bool reportedScan;
@@ -59,7 +61,7 @@ namespace ValheimInventory
                 if (cells[cell] != -1) { Status($"duplicate cell ({p.x},{p.y}); no changes", log); return; }
                 cells[cell] = i;
                 kinds[i] = (player.IsItemEquiped(item) || item.m_equipped)
-                    ? Array.IndexOf(Types, item.m_shared.m_itemType.ToString()) : -1;
+                    ? EquipmentKind(item) : -1;
             }
             if (!reportedScan)
             {

@@ -144,6 +144,33 @@ Check(ReservationPolicy.RequiredCraftCells(1,1,0)==-1,"Reject invalid max stack"
 Check(ReservationPolicy.RequiredCraftCells(int.MaxValue,int.MaxValue,1)==int.MaxValue,"Capacity arithmetic saturates");
 Console.WriteLine("New craft capacity tests passed.");
 
+foreach (int rows in new[] {4,6,9})
+{
+    int capacity = rows * 8, first = capacity - SlotLayout.EquipmentCount;
+    var grid = Enumerable.Repeat(true, capacity).ToArray();
+    // Inventory was full when upgrading started. Native removes the old item.
+    int ordinary = ReservationPolicy.PreferredUpgradeCell(8,rows,4,1,-1);
+    Check(ordinary == 12, "Unworn ordinary upgrade origin");
+    grid[ordinary] = false;
+    grid[first] = false;
+    Check(ReservationPolicy.FindUpgradePlacement(grid,8,rows,false,ordinary)==ordinary,"Reuse freed ordinary origin");
+    grid[ordinary] = true;
+    Check(ReservationPolicy.FindUpgradePlacement(grid,8,rows,false,ordinary)==-1,"Occupied origin cannot be reused");
+    int worn = ReservationPolicy.PreferredUpgradeCell(8,rows,first%8,first/8,0);
+    Check(worn == first, "Matching worn origin eligible");
+    Check(ReservationPolicy.FindUpgradePlacement(grid,8,rows,false,worn)==first,"Reuse freed worn origin with ordinary cells full");
+    Check(ReservationPolicy.PreferredUpgradeCell(8,rows,first%8,first/8,-1)==-1,"Unworn overflow is not an allowed reserved origin");
+    Check(ReservationPolicy.PreferredUpgradeCell(8,rows,first%8,first/8,1)==-1,"Wrong equipment cell is not an allowed reserved origin");
+    Check(ReservationPolicy.PreferredUpgradeCell(8,rows,8,rows,0)==-1,"Invalid origin ignored");
+    grid[first] = true;
+    grid[0] = false;
+    Check(ReservationPolicy.FindUpgradePlacement(grid,8,rows,false,worn)==0,"Occupied worn origin falls back to ordinary space");
+    grid[0] = true;
+    grid[first+1] = false;
+    Check(ReservationPolicy.FindUpgradePlacement(grid,8,rows,true,worn)==-1,"No eligible cell: retain native placement rather than reject output");
+}
+Console.WriteLine("Upgrade placement tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

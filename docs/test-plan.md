@@ -10,4 +10,4 @@ Use a disposable local character and a separate world, with backed-up character 
 6. Verify both local and dedicated-server play. Do not enable automatic restoration from stale backups.
 7. Test with EquipmentAndQuickSlots disabled; later add an explicit compatibility guard before enabling mutations.
 
-The current diagnostic milestone does not mutate any inventory, save or UI state.
+For 0.1.12, additionally test worn and unworn upgrades with ordinary space available and full, with reservation on and off. Record inputs and outputs, quality and equipped state. The upgrade scope changes only a successful native reserved-cell placement when an eligible cell is available; native refusals are unchanged. Grave recovery is not intercepted yet.

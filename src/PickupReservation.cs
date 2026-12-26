@@ -7,8 +7,8 @@ namespace ValheimInventory
 {
     // Restrict synchronous ground pickup and recognized ordinary container UI transfers.
     // Includes ordinary-container Take All. Never change dimensions or the item list.
-    // New-item crafting has a conservative preflight and free-slot preference only.
-    // Never restrict upgrade, save/load or grave recovery.
+    // New-item crafting has a conservative preflight; upgrades only prefer safe placement.
+    // Never restrict upgrade capacity checks, save/load or grave recovery.
     internal sealed class PickupReservation : IDisposable
     {
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -17,6 +17,18 @@ namespace ValheimInventory
         [ThreadStatic] private static int depth;
         [ThreadStatic] private static int chestDepth;
         [ThreadStatic] private static int craftDepth;
+        [ThreadStatic] private static UpgradeContext upgradeContext;
+        private sealed class UpgradeContext
+        {
+            internal readonly int Width, Height, PreferredCell;
+            internal UpgradeContext(int width, int height, int preferredCell)
+            { Width = width; Height = height; PreferredCell = preferredCell; }
+        }
+        private struct CraftScope
+        {
+            internal bool Entered;
+            internal UpgradeContext PreviousUpgrade;
+        }
         private FieldInfo craftRecipe, craftUpgrade, multiCrafting, multiAmount;
         private bool loggedUnknownCraft, loggedCraftFallback;
         private bool loggedChestScope;
@@ -128,17 +140,38 @@ namespace ValheimInventory
             warn("Craft reservation: native behavior preserved for unsupported recipe/API: " + reason);
         }
 
-        private static bool EnterCraft(InventoryGui __instance, Player __0, out bool __state)
+        private static void BeginCraft(UpgradeContext context, out CraftScope state)
         {
-            __state = false;
+            state = new CraftScope { Entered = true, PreviousUpgrade = upgradeContext };
+            upgradeContext = context;
+            craftDepth++;
+        }
+
+        private static bool EnterCraft(InventoryGui __instance, Player __0, out CraftScope __state)
+        {
+            __state = default;
             var owner = current;
             if (owner == null || !owner.plugin.ReservationEnabled || __0 == null ||
                 !ReferenceEquals(__0, Player.m_localPlayer)) return true;
             try
             {
-                // Upgrades may remove the original before adding its replacement.
-                // Do not constrain any part of that transaction yet.
-                if (owner.craftUpgrade.GetValue(__instance) != null) return true;
+                // An upgrade may change the existing item in place or replace it.
+                // Never demand an extra ordinary cell or deny a native addition.
+                var upgrade = owner.craftUpgrade.GetValue(__instance) as ItemDrop.ItemData;
+                if (upgrade != null)
+                {
+                    var personal = __0.GetInventory();
+                    if (personal == null || !personal.GetAllItems().Any(i => ReferenceEquals(i, upgrade)) ||
+                        !ReadGrid(personal, out _, out int width, out int height))
+                    { owner.UnknownCraft("upgrade target not in local inventory or unsupported grid"); return true; }
+                    var pos = upgrade.m_gridPos;
+                    int kind = (__0.IsItemEquiped(upgrade) || upgrade.m_equipped)
+                        ? EquipmentArrange.EquipmentKind(upgrade) : -1;
+                    int preferred = ReservationPolicy.PreferredUpgradeCell(width, height, pos.x, pos.y, kind);
+                    owner.log($"Upgrade reservation: native capacity preserved; original=({pos.x},{pos.y}), preferred={preferred}.");
+                    BeginCraft(new UpgradeContext(width, height, preferred), out __state);
+                    return true;
+                }
                 var recipe = owner.craftRecipe.GetValue(__instance) as Recipe;
                 if (recipe == null) return true;
                 if (!(EquipmentPreview.Read(recipe, "m_requireOnlyOneIngredient") is bool variable) || variable)
@@ -176,9 +209,8 @@ namespace ValheimInventory
                     owner.ShowNoRoom(__0);
                     return false;
                 }
-                craftDepth++;
-                __state = true;
                 owner.log($"Craft reservation: preflight passed; regular free={empty}, required={required}.");
+                BeginCraft(null, out __state);
                 return true;
             }
             catch (Exception e)
@@ -216,8 +248,12 @@ namespace ValheimInventory
             catch (Exception e) { warn("Craft reservation: could not show no-room message: " + e.Message); }
         }
 
-        private static void ExitCraft(bool __state)
-        { if (__state && craftDepth > 0) craftDepth--; }
+        private static void ExitCraft(CraftScope __state)
+        {
+            if (!__state.Entered) return;
+            if (craftDepth > 0) craftDepth--;
+            upgradeContext = __state.PreviousUpgrade;
+        }
 
         private static void EnterTakeAll(InventoryGui __instance, out bool __state)
         {
@@ -321,10 +357,17 @@ namespace ValheimInventory
         private static void FindPostfix(Inventory __instance, bool __0, ref Vector2i __result)
         {
             if (!Snapshot(__instance, out var occupied, out int w, out int h, includeCraft: true)) return;
-            if (__result.x < 0 || __result.y < 0) return;
+            if (__result.x < 0 || __result.y < 0 || __result.x >= w || __result.y >= h) return;
             int index = __result.y * w + __result.x;
             if (index < w*h - SlotLayout.EquipmentCount) return;
-            int next = ReservationPolicy.FindFree(occupied,w,h,__0);
+            // Do not change successful ordinary placements, invent a slot when
+            // vanilla found none, or affect an overlapping pickup/chest transfer.
+            var upgrade = upgradeContext;
+            bool upgrading = craftDepth > 0 && depth == 0 && chestDepth == 0 && upgrade != null &&
+                upgrade.Width == w && upgrade.Height == h;
+            int next = upgrading
+                ? ReservationPolicy.FindUpgradePlacement(occupied,w,h,__0,upgrade.PreferredCell)
+                : ReservationPolicy.FindFree(occupied,w,h,__0);
             // Once native crafting has begun, do not introduce a new failure
             // after materials may have been consumed. If another patch or an
             // unexpected output count used the reserved free space, keep vanilla's
@@ -334,7 +377,7 @@ namespace ValheimInventory
                 if (!current.loggedCraftFallback)
                 {
                     current.loggedCraftFallback = true;
-                    current.warn("Craft reservation: native fallback preserved to protect crafted output.");
+                    current.warn("Craft reservation: native fallback preserved to protect crafted or upgraded output.");
                 }
                 return;
             }

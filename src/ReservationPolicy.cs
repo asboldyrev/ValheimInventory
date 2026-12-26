@@ -16,6 +16,27 @@ namespace ValheimInventory
             return slots > int.MaxValue ? int.MaxValue : (int)slots;
         }
 
+        // Reuse an ordinary origin, or the matching reserved origin of an
+        // actually worn supported item. An unworn overflow item has no special claim.
+        internal static int PreferredUpgradeCell(int width, int height, int x, int y, int wornKind)
+        {
+            if (x < 0 || x >= width || y < 0 || y >= height) return -1;
+            int first = checked(width * height) - SlotLayout.EquipmentCount;
+            int index = y * width + x;
+            if (index < first) return index;
+            return wornKind >= 0 && wornKind < SlotLayout.EquipmentCount && index == first + wornKind
+                ? index : -1;
+        }
+
+        // Called only for a valid vanilla reserved-cell result, not for failed
+        // slot searches or ordinary results. Return -1 to preserve vanilla if
+        // neither the original eligible cell nor another ordinary cell is free.
+        internal static int FindUpgradePlacement(bool[] occupied, int width, int height, bool topFirst, int preferred)
+        {
+            if (preferred >= 0 && preferred < occupied.Length && !occupied[preferred]) return preferred;
+            return FindFree(occupied,width,height,topFirst);
+        }
+
         internal static int CountFree(bool[] occupied, int width, int height)
         {
             int end = checked(width * height) - SlotLayout.EquipmentCount;

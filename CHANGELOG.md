@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.12 — experimental
+- Apply unified reservation to local equipment upgrades, without the new-item craft capacity preflight.
+- Preserve in-place changes and ordinary native placement; for a native reserved-cell placement, prefer the free original ordinary cell, matching worn origin or another ordinary cell.
+- Keep native capacity checks, material consumption, equipment state and placement fallback; never reject an upgrade output.
+- Add upgrade placement tests across multiple inventory heights. Grave recovery and save/load remain native.
+
 ## 0.1.11 — experimental
 - Apply the unified equipment reservation to new fixed-output crafting via a preflight before native DoCrafting.
 - Count already-empty ordinary cells conservatively, including batch output; prefer regular cells during native placement.
