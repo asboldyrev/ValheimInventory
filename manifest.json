@@ -1,7 +1,7 @@
 {
   "name": "ValheimInventory",
-  "version_number": "0.1.17",
-  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.17",
+  "version_number": "0.1.18",
+  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.18",
   "description": "Experimental unified inventory window with native equipment cells and virtual quick slots.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360",

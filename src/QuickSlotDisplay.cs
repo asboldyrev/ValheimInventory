@@ -26,7 +26,7 @@ namespace ValheimInventory
             internal TextMeshProUGUI Hint;
             internal Image Panel, Skin;
             internal readonly List<Cell> Cells = new List<Cell>();
-            internal float Size, Step;
+            internal float Size, Step, RowStep;
             internal bool Integrated;
             internal void Remove()
             {
@@ -105,18 +105,20 @@ namespace ValheimInventory
             rect.anchoredPosition = new Vector2(x,y);
             rect.sizeDelta = new Vector2(width,height);
         }
-        private void Ensure(Strip strip, RectTransform parent, float size, float step, TMP_Text template, bool interactive, Image skin = null, bool integrated = false)
+        private void Ensure(Strip strip, RectTransform parent, float size, float step, TMP_Text template, bool interactive, Image skin = null, bool integrated = false, float rowStep = 0)
         {
             if (strip.Root != null && strip.Root.parent == parent && strip.Cells.Count == owner.Count && strip.Skin==skin && strip.Integrated==integrated && (!integrated || Mathf.Abs(strip.Root.rect.width-parent.rect.width)<.1f) &&
-                Mathf.Abs(strip.Size-size)<.1f && Mathf.Abs(strip.Step-step)<.1f) return;
+                Mathf.Abs(strip.Size-size)<.1f && Mathf.Abs(strip.Step-step)<.1f && Mathf.Abs(strip.RowStep-rowStep)<.1f) return;
             strip.Remove();
-            strip.Size = size; strip.Step = step; strip.Skin=skin; strip.Integrated=integrated;
+            strip.Size = size; strip.Step = step; strip.RowStep=rowStep; strip.Skin=skin; strip.Integrated=integrated;
             strip.Root = RectObject(interactive ? "ValheimInventory.QuickSlots.Inventory" : "ValheimInventory.QuickSlots.Hud",parent);
             float padding=interactive && !integrated ? Mathf.Max(8f,size*.12f) : 0f;
             float width=interactive && !integrated ? QuickSlotLayout.PanelWidth(owner.Count,size,step,padding) :
                 QuickSlotLayout.RowWidth(owner.Count,size,step);
-            if (integrated) width=Mathf.Max(width,parent.rect.width);
-            float height=interactive ? size+padding*2f+32f : size;
+            if (integrated) width=parent.rect.width;
+            int rowCount=integrated?(owner.Count+InventoryWindowLayout.QuickColumns-1)/InventoryWindowLayout.QuickColumns:1;
+            float tilesHeight=size+(rowCount-1)*rowStep;
+            float height=integrated?parent.rect.height:interactive?size+padding*2f+32f:size;
             strip.Root.sizeDelta=new Vector2(width,height);
             if (interactive && !integrated)
             {
@@ -141,7 +143,9 @@ namespace ValheimInventory
                 int slot=i;
                 var bg=ImageObject("QuickSlot."+i,strip.Root,new Color(.08f,.08f,.08f,.66f),interactive);
                 if (integrated) ModCore.UI.Paint(bg.rectTransform,Surface.Card,1,true);
-                Place(bg.rectTransform,padding+i*step,-padding,size,size);
+                int col=integrated?i%InventoryWindowLayout.QuickColumns:i;
+                int row=integrated?i/InventoryWindowLayout.QuickColumns:0;
+                Place(bg.rectTransform,padding+col*step,-padding-row*rowStep,size,size);
                 var border=bg.gameObject.AddComponent<Outline>();
                 border.effectColor=interactive ? new Color(.73f,.57f,.34f,.38f) : new Color(.78f,.82f,.83f,.20f);
                 border.effectDistance=new Vector2(1f,-1f);
@@ -182,7 +186,7 @@ namespace ValheimInventory
                 strip.Hint=TextObject("Hint",strip.Root,template,12f,TextAlignmentOptions.TopLeft);
                 strip.Hint.enableWordWrapping=true;
                 if (integrated) { strip.Hint.color=ModCore.UI.C(Tone.Muted); var font=ModCore.UI.Theme.Font(TextRole.Caption); if (font!=null) strip.Hint.font=font; }
-                Place(strip.Hint.rectTransform,padding,-padding-size-4,width-2f*padding,30);
+                Place(strip.Hint.rectTransform,padding,-padding-tilesHeight-3,width-2f*padding,integrated?Mathf.Max(12,height-tilesHeight-3):30);
             }
         }
         private void Update(Strip strip, Inventory inv, bool interactive)
@@ -205,7 +209,7 @@ namespace ValheimInventory
                     cell.Background.color=item!=null ? new Color(.055f,.075f,.085f,.62f) :
                         owner.HasBinding(i) ? new Color(.055f,.075f,.085f,.50f) : new Color(.055f,.075f,.085f,.37f);
             }
-            if (strip.Hint!=null) strip.Hint.text=strip.Integrated ? ModCore.Translate("Select item → slot / key · RMB — clear","Предмет → слот / хоткей · ПКМ — очистить","Gegenstand → Platz / Taste · Rechtsklick — löschen") : ModCore.Translate(
+            if (strip.Hint!=null) strip.Hint.text=strip.Integrated ? ModCore.Translate("Item → slot / key · RMB clear","Предмет → слот / клавиша · ПКМ очистить","Gegenstand → Platz / Taste · RMB leeren") : ModCore.Translate(
                 "Select item → slot / key\nRMB — clear",
                 "Предмет → слот / хоткей\nПКМ — очистить",
                 "Gegenstand → Platz / Taste\nRechtsklick — löschen");
@@ -354,7 +358,7 @@ namespace ValheimInventory
             var skin=InventorySkin(gui);
             if (host != null && host.gameObject.activeInHierarchy)
             {
-                Ensure(inventory,host,Mathf.Min(first.rect.width,first.rect.height),dx,first.GetComponentInChildren<TMP_Text>(true),true,null,true);
+                Ensure(inventory,host,Mathf.Min(first.rect.width,first.rect.height),dx,first.GetComponentInChildren<TMP_Text>(true),true,null,true,dy);
                 inventory.Root.anchoredPosition=Vector2.zero;
                 inventory.Root.gameObject.SetActive(true);
                 Update(inventory,inv,true);

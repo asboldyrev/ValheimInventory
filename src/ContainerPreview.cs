@@ -9,8 +9,8 @@ using ValheimModCore.UI;
 
 namespace ValheimInventory
 {
-    // Restyle and translate the native container as a unit. The original grid,
-    // native button listeners, gamepad groups and transfer calls remain in place.
+    // Use the real native scroll view, container grid and action buttons. Only
+    // fixed chrome is docked; scrolled content never determines the panel bounds.
     internal sealed class ContainerPreview
     {
         private sealed class ImageState
@@ -47,10 +47,11 @@ namespace ValheimInventory
             private readonly FontStyles style;
             private readonly Color color;
             private readonly bool auto;
+            private readonly TextAlignmentOptions alignment;
             internal TextState(TMP_Text t,TextRole role,float targetSize,bool strong)
             {
                 text=t; font=t.font; material=t.fontSharedMaterial; size=t.fontSize; min=t.fontSizeMin; max=t.fontSizeMax;
-                style=t.fontStyle; color=t.color; auto=t.enableAutoSizing;
+                style=t.fontStyle; color=t.color; auto=t.enableAutoSizing; alignment=t.alignment;
                 var coreFont=ModCore.UI.Theme.Font(role); if (coreFont!=null) t.font=coreFont;
                 t.fontStyle=strong?FontStyles.Bold:FontStyles.Normal;
                 t.color=ModCore.UI.C(Tone.Ink); t.enableAutoSizing=true;
@@ -61,7 +62,7 @@ namespace ValheimInventory
                 if (text==null) return;
                 text.font=font; if (material!=null) text.fontSharedMaterial=material;
                 text.fontSize=size; text.fontSizeMin=min; text.fontSizeMax=max;
-                text.fontStyle=style; text.color=color; text.enableAutoSizing=auto;
+                text.fontStyle=style; text.color=color; text.enableAutoSizing=auto; text.alignment=alignment;
             }
         }
         private sealed class ButtonState
@@ -90,21 +91,49 @@ namespace ValheimInventory
             }
         }
 
+
+        private sealed class RectState
+        {
+            internal readonly RectTransform Rect;
+            private readonly Vector2 min,max,pivot,size;
+            private readonly Vector3 pos,scale;
+            internal RectState(RectTransform rect)
+            {
+                Rect=rect; min=rect.anchorMin; max=rect.anchorMax; pivot=rect.pivot;
+                size=rect.sizeDelta; pos=rect.anchoredPosition3D; scale=rect.localScale;
+            }
+            internal void Restore()
+            {
+                if(Rect==null) return;
+                Rect.anchorMin=min; Rect.anchorMax=max; Rect.pivot=pivot; Rect.sizeDelta=size; 
+                Rect.anchoredPosition3D=pos; Rect.localScale=scale;
+            }
+        }
+
         private readonly Action<string> log;
         private string lastWarning;
         internal ContainerPreview(Action<string> log) { this.log=log; }
         private void Report(string message) { if(lastWarning!=message) { lastWarning=message; log(message); } }
-        private RectTransform root, background, solid;
-        private ImageState backgroundState, weightBackground;
-        private TextState nameState, weightState;
+
+        private Container current, blockedSource;
+        private float blockedWidth, blockedHeight, blockedCanvasHeight;
+        private RectTransform root, background, frame, weightCard;
+        private Color oldBackground;
+        private TextMeshProUGUI title, count, weightLabel, weightValue;
+        private TMP_Text nativeName, nativeWeight;
         private ButtonState takeState, stackState;
-        private RectTransform weightRect;
+        private RectState takeRect, stackRect, areaState, viewportState, scrollbarState;
+        private RectTransform scrollArea, viewport, scrollbar;
+        private ScrollRect scroll;
+        private readonly Dictionary<Graphic,bool> hidden=new Dictionary<Graphic,bool>();
         private readonly List<RectTransform> slotRects=new List<RectTransform>();
         private readonly List<InventoryCellSkin> slots=new List<InventoryCellSkin>();
         private readonly Vector3[] corners=new Vector3[4];
         private Vector2 originalPosition, appliedPosition;
-        private Vector3 originalScale, appliedScale;
         private bool placed;
+        private float originalAreaHeight, originalViewportHeight, originalScrollbarHeight;
+        private float lastReduction=-1f;
+        private static readonly Vector2 TopLeft=new Vector2(0,1);
 
         private static TMP_Text TextField(InventoryGui gui,string field)
         {
@@ -132,60 +161,83 @@ namespace ValheimInventory
             if (float.IsNaN(l)||float.IsNaN(t)||float.IsInfinity(l)||float.IsInfinity(t)||r-l<.1f||t-b<.1f) return false;
             result=Rect.MinMaxRect(l,b,r,t); return true;
         }
-        private static Rect Union(Rect a,Rect b)
-            => Rect.MinMaxRect(Mathf.Min(a.xMin,b.xMin),Mathf.Min(a.yMin,b.yMin),
-                Mathf.Max(a.xMax,b.xMax),Mathf.Max(a.yMax,b.yMax));
 
-        private void Create(InventoryGui gui,RectTransform panel,Image bg,IList elements)
+        // RectTransforms remain in their native parents. Move only fixed panel
+        // controls, not scroll content or native cell positions.
+        private void PutCanvas(RectTransform r,RectTransform space,float x,float top,float width,float height)
         {
-            root=panel; background=bg.rectTransform;
-            originalPosition=root.anchoredPosition; originalScale=root.localScale;
-            backgroundState=new ImageState(bg);
-            backgroundState.Paint(Surface.Window);
-            // A solid underlay makes the window opaque even if a future Core
-            // theme's decorative sprite uses translucent interior pixels.
-            solid=Ui.Node(background.parent,"ValheimInventory.ContainerSolid");
-            var image=solid.gameObject.AddComponent<Image>(); var color=ModCore.UI.C(Tone.Surface);
-            color.a=1; image.color=color; image.raycastTarget=false;
-            solid.SetSiblingIndex(background.GetSiblingIndex());
-            CopyRect();
-            float size=equipmentSlotSize(elements);
-            var name=TextField(gui,"m_containerName");
-            if(name!=null) nameState=new TextState(name,TextRole.Title,size*.29f,true);
+            if(r==null || width<=0 || height<=0) return;
+            if(Bounds(r,space,out var old) && Mathf.Abs(old.xMin-x)<.05f && Mathf.Abs(old.yMax-top)<.05f &&
+                Mathf.Abs(old.width-width)<.05f && Mathf.Abs(old.height-height)<.05f) return;
+            var size=r.InverseTransformVector(space.TransformVector(new Vector3(width,height,0)));
+            r.anchorMin=r.anchorMax=TopLeft; r.pivot=TopLeft;
+            r.sizeDelta=new Vector2(Mathf.Abs(size.x),Mathf.Abs(size.y));
+            float plane=space.InverseTransformPoint(r.position).z;
+            r.position=space.TransformPoint(new Vector3(x,top,plane));
+        }
+
+        private void HideGraphic(Graphic g)
+        {
+            if(g==null) return;
+            if(!hidden.ContainsKey(g)) hidden.Add(g,g.enabled);
+            g.enabled=false;
+        }
+
+        private void HideNativeWeight()
+        {
+            if(nativeWeight==null) return;
+            HideGraphic(nativeWeight);
+            // The original badge is a separate header/weight group. Only hide
+            // that group when it contains no unrelated text or button.
+            var group=nativeWeight.transform.parent;
+            if(group==null || group==root || group==background || !group.IsChildOf(root)) return;
+            var texts=group.GetComponentsInChildren<TMP_Text>(true);
+            if(texts.Length!=1 || texts[0]!=nativeWeight || group.GetComponentsInChildren<Button>(true).Length!=0) return;
+            foreach(var graphic in group.GetComponentsInChildren<Graphic>(true)) HideGraphic(graphic);
+        }
+
+        private void Create(InventoryGui gui,Container source,RectTransform panel,Image bg,IList elements,float dy)
+        {
+            current=source; root=panel; background=bg.rectTransform;
+            originalPosition=root.anchoredPosition;
+            oldBackground=bg.color;
+            var transparent=oldBackground; transparent.a=0; bg.color=transparent;
+            frame=InventoryCellSkin.OpaqueWindow(root,"ValheimInventory.ContainerWindow");
+            frame.SetAsFirstSibling();
+            title=EquipmentPreview.Text(frame,TextRole.Title,Tone.Ink,TextAlignmentOptions.MidlineLeft,true);
+            count=EquipmentPreview.Text(frame,TextRole.Caption,Tone.Muted);
+            weightCard=ModCore.UI.Panel(frame,"Weight metric",Surface.Card,1,false);
+            weightLabel=EquipmentPreview.Text(weightCard,TextRole.Caption,Tone.Muted);
+            weightValue=EquipmentPreview.Text(weightCard,TextRole.Body,Tone.Ink,TextAlignmentOptions.MidlineRight,true);
+            EquipmentPreview.FontSize(title,dy*.32f); EquipmentPreview.FontSize(count,dy*.18f);
+            EquipmentPreview.FontSize(weightLabel,dy*.16f); EquipmentPreview.FontSize(weightValue,dy*.22f);
+            nativeName=TextField(gui,"m_containerName"); nativeWeight=TextField(gui,"m_containerWeight");
+            HideGraphic(nativeName); HideNativeWeight();
             var take=ButtonField(gui,"m_takeAllButton");
-            if(take!=null) takeState=new ButtonState(take,size*.19f);
+            if(take!=null) { takeRect=new RectState((RectTransform)take.transform); takeState=new ButtonState(take,dy*.17f); }
             var stack=ButtonField(gui,"m_stackAllButton");
-            if(stack!=null) stackState=new ButtonState(stack,size*.19f);
-            var weight=TextField(gui,"m_containerWeight");
-            if(weight!=null)
+            if(stack!=null) { stackRect=new RectState((RectTransform)stack.transform); stackState=new ButtonState(stack,dy*.17f); }
+            var first=EquipmentPreview.Rect(elements[0]);
+            if(first!=null)
+                foreach(var candidate in root.GetComponentsInChildren<ScrollRect>(true))
+                    if(candidate.content!=null && (first==candidate.content || first.IsChildOf(candidate.content)))
+                    {
+                        scroll=candidate;
+                        scrollArea=candidate.transform as RectTransform;
+                        viewport=candidate.viewport!=null?candidate.viewport:scrollArea;
+                        scrollbar=candidate.verticalScrollbar!=null?candidate.verticalScrollbar.transform as RectTransform:null;
+                        break;
+                    }
+            if(scrollArea!=null && scrollArea!=root && scrollArea!=scroll.content)
             {
-                weightState=new TextState(weight,TextRole.Body,size*.20f,true);
-                weightRect=weight.rectTransform;
-                var weightParent=weight.transform.parent as RectTransform;
-                if(weightParent!=null && weightParent!=root && weightParent!=background &&
-                    weightParent.name.IndexOf("weight",StringComparison.OrdinalIgnoreCase)>=0)
-                {
-                    weightRect=weightParent;
-                    var weightImage=weightParent.GetComponent<Image>();
-                    if(weightImage!=null) { weightBackground=new ImageState(weightImage); weightBackground.Paint(Surface.Card); }
-                }
+                areaState=new RectState(scrollArea); originalAreaHeight=scrollArea.rect.height;
+                if(viewport!=null && viewport!=scrollArea && viewport!=scroll.content)
+                { viewportState=new RectState(viewport); originalViewportHeight=viewport.rect.height; }
+                if(scrollbar!=null && scrollbar!=scrollArea)
+                { scrollbarState=new RectState(scrollbar); originalScrollbarHeight=scrollbar.rect.height; }
             }
         }
 
-        private static float equipmentSlotSize(IList elements)
-        {
-            var slot=EquipmentPreview.Rect(elements[0]);
-            return slot!=null?Mathf.Max(40,slot.rect.height):72f;
-        }
-
-        private void CopyRect()
-        {
-            if(solid==null||background==null) return;
-            solid.anchorMin=background.anchorMin; solid.anchorMax=background.anchorMax;
-            solid.pivot=background.pivot; solid.sizeDelta=background.sizeDelta;
-            solid.anchoredPosition3D=background.anchoredPosition3D;
-            solid.localRotation=background.localRotation; solid.localScale=background.localScale;
-        }
         private void UpdateSlots(IList elements)
         {
             bool same=slotRects.Count==elements.Count;
@@ -205,11 +257,53 @@ namespace ValheimInventory
             foreach(var skin in slots) skin.Set(false,false);
         }
 
-        internal void Tick(InventoryGui gui,RectTransform playerWindow)
+        private void ResizeKeepingTop(RectTransform rect,float height,RectTransform space)
         {
+            if(rect==null || height<=1 || Mathf.Abs(rect.rect.height-height)<.05f) return;
+            bool measured=Bounds(rect,space,out var before);
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
+            if(measured && Bounds(rect,space,out var after))
+                rect.position+=space.TransformVector(new Vector3(0,before.yMax-after.yMax,0));
+        }
+
+        // Only used on a genuinely cramped screen. Keep the viewport, scrollbar
+        // and native ScrollRect; never resize/translate content or alter its
+        // normalized position. No geometry changes during an ordinary scroll.
+        private bool FitViewport(float reduction,RectTransform space)
+        {
+            if(Mathf.Abs(lastReduction-reduction)<.1f) return true;
+            if(reduction<.1f)
+            {
+                if(lastReduction>0) { areaState?.Restore(); viewportState?.Restore(); scrollbarState?.Restore(); }
+                lastReduction=0; return true;
+            }
+            if(scroll==null || areaState==null || viewport==null || !scroll.vertical) return false;
+            // Restore the fixed geometry before calculating the new clipped
+            // viewport. This happens only when available screen space changes.
+            areaState.Restore(); viewportState?.Restore(); scrollbarState?.Restore();
+            if(!Bounds(scrollArea,space,out var a) || !Bounds(viewport,space,out var v)) return false;
+            float areaTarget=originalAreaHeight-reduction*originalAreaHeight/a.height;
+            float viewTarget=viewportState!=null?originalViewportHeight-reduction*originalViewportHeight/v.height:areaTarget;
+            if(areaTarget<40 || viewTarget<40) return false;
+            ResizeKeepingTop(scrollArea,areaTarget,space);
+            if(viewportState!=null) ResizeKeepingTop(viewport,viewTarget,space);
+            if(scrollbarState!=null && scrollbar!=null && Bounds(scrollbar,space,out var sb) && sb.height>1)
+            {
+                // A stretched track may already have resized with the area.
+                float worldPerUnit=sb.height/Mathf.Max(1,scrollbar.rect.height);
+                float desired=originalScrollbarHeight-reduction/worldPerUnit;
+                if(desired>20) ResizeKeepingTop(scrollbar,desired,space);
+            }
+            lastReduction=reduction;
+            return true;
+        }
+
+        internal void Tick(InventoryGui gui,RectTransform playerWindow,InventoryWindowLayout layout,float dx,float dy)
+        {
+            var source=EquipmentPreview.Read(gui,"m_currentContainer") as Container;
             var panel=EquipmentPreview.TransformOf(EquipmentPreview.Read(gui,"m_container")) as RectTransform;
             var grid=EquipmentPreview.Read(gui,"m_containerGrid");
-            if(panel==null || playerWindow==null || !panel.gameObject.activeInHierarchy ||
+            if(source==null || panel==null || playerWindow==null || !panel.gameObject.activeInHierarchy ||
                 playerWindow.IsChildOf(panel) || !(EquipmentPreview.Read(grid,"m_elements") is IList elements) || elements.Count==0)
             { Restore(); return; }
             var bg=panel.Find("Bkg")?.GetComponent<Image>() ?? panel.Find("Background")?.GetComponent<Image>();
@@ -217,66 +311,84 @@ namespace ValheimInventory
             var canvas=playerWindow.GetComponentInParent<Canvas>();
             if(canvas==null || !(canvas.rootCanvas.transform is RectTransform space) || !panel.IsChildOf(space))
             { Restore(); return; }
-            if(root!=panel || background!=bg.rectTransform)
+            if(!Bounds(playerWindow,space,out var initialBag)) return;
+            if(blockedSource==source && Mathf.Abs(initialBag.width-blockedWidth)<.1f &&
+                Mathf.Abs(initialBag.height-blockedHeight)<.1f && Mathf.Abs(space.rect.height-blockedCanvasHeight)<.1f) return;
+            blockedSource=null;
+            if(root!=panel || background!=bg.rectTransform || current!=source)
             {
                 Restore();
                 if(!Bounds(bg.rectTransform,space,out _)) return;
-                Create(gui,panel,bg,elements);
-                Report("Container window: native grid and controls skinned.");
+                Create(gui,source,panel,bg,elements,dy);
+                Report("Container window: fixed docking with native scroll viewport.");
             }
-            // Respect a new native anchor/scale if inventory dimensions, animation
-            // or another UI mod rewrote them since our previous LateUpdate.
-            if(placed)
+            if(placed && Vector2.Distance(root.anchoredPosition,appliedPosition)>.2f)
+                originalPosition=root.anchoredPosition;
+            if(!Bounds(playerWindow,space,out var bag) || !Bounds(background,space,out var native)) return;
+            float sx=bag.width/layout.Width, sy=bag.height/layout.Height;
+            float px=dx*sx, py=dy*sy;
+            // The native background does not move with scrolling: this is the
+            // sole placement reference. The clipped viewport can be shortened,
+            // but hidden native cells never influence height, width or scale.
+            var dock=ContainerWindowLayout.Below(bag.xMin,bag.yMin,bag.width,native.height,space.rect.yMin,46f,py*1.35f);
+            if(dock.Height<=0 || !FitViewport(dock.ViewportReduction,space))
             {
-                if(Vector2.Distance(root.anchoredPosition,appliedPosition)>.2f) originalPosition=root.anchoredPosition;
-                if(Vector3.Distance(root.localScale,appliedScale)>.002f) originalScale=root.localScale;
+                blockedSource=source; blockedWidth=bag.width; blockedHeight=bag.height; blockedCanvasHeight=space.rect.height;
+                Restore();
+                Report("Container window: native viewport cannot fit below player window at this UI scale.");
+                return;
             }
-            root.anchoredPosition=originalPosition; root.localScale=originalScale;
-            backgroundState.Paint(Surface.Window); CopyRect(); UpdateSlots(elements);
-            if(!Bounds(playerWindow,space,out var bag) || !Bounds(background,space,out var native))
-            { placed=false; return; }
-            Rect extent=native;
-            foreach(var slot in slotRects) if(Bounds(slot,space,out var r)) extent=Union(extent,r);
-            if(Bounds(weightRect,space,out var weight)) extent=Union(extent,weight);
-            // Keep the entire chest (including its original weight badge) clear
-            // of the player window and visible within the game canvas.
-            const float gap=12f, bottomMargin=46f;
-            float canvasRight=space.rect.xMax-gap;
-            var craft=EquipmentPreview.TransformOf(EquipmentPreview.Read(gui,"m_crafting")) as RectTransform;
-            if(Bounds(craft,space,out var crafting) && crafting.xMin>bag.xMax)
-                canvasRight=Mathf.Min(canvasRight,crafting.xMin-gap);
-            float left=Mathf.Max(bag.xMin,space.rect.xMin+gap);
-            float belowTop=bag.yMin-gap;
-            float rightLeft=bag.xMax+gap;
-            float rightTop=Mathf.Min(bag.yMax,space.rect.yMax-gap);
-            var placement=ContainerWindowLayout.Choose(extent.width,extent.height,
-                canvasRight-left,belowTop-(space.rect.yMin+bottomMargin),
-                canvasRight-rightLeft,rightTop-(space.rect.yMin+bottomMargin));
-            if(placement.Scale<.12f) { placed=false; Report("Container window: not enough canvas space for safe placement."); return; }
-            root.localScale=originalScale*placement.Scale;
-            // Recompute measured bounds after scaling about the root's native pivot.
-            if(!Bounds(background,space,out var resized)) { root.localScale=originalScale; placed=false; return; }
-            Rect resizedExtent=resized;
-            foreach(var slot in slotRects) if(Bounds(slot,space,out var slotBounds)) resizedExtent=Union(resizedExtent,slotBounds);
-            if(Bounds(weightRect,space,out var weightBounds)) resizedExtent=Union(resizedExtent,weightBounds);
-            float targetLeft=placement.Beside?rightLeft:left;
-            float targetTop=placement.Beside?rightTop:belowTop;
-            root.position+=space.TransformVector(new Vector3(targetLeft-resizedExtent.xMin,targetTop-resizedExtent.yMax,0));
-            appliedPosition=root.anchoredPosition; appliedScale=root.localScale; placed=true;
+            var delta=new Vector3(dock.Left-native.xMin,dock.Top-native.yMax,0);
+            if(delta.sqrMagnitude>.0025f) root.position+=space.TransformVector(delta);
+            appliedPosition=root.anchoredPosition; placed=true;
+            var transparent=oldBackground; transparent.a=0; bg.color=transparent;
+            PutCanvas(frame,space,dock.Left,dock.Top,dock.Width,dock.Height);
+            UpdateSlots(elements);
+            HideGraphic(nativeName); HideNativeWeight();
+
+            var inv=source.GetInventory();
+            int used=inv!=null?inv.GetAllItems().Count:0;
+            int capacity=inv!=null?inv.GetWidth()*inv.GetHeight():elements.Count;
+            Ui.Set(title,nativeName!=null?nativeName.text:ModCore.Translate("Container","Хранилище","Behälter"));
+            Ui.Set(count,used+"/"+capacity);
+            Ui.Set(weightLabel,ModCore.Translate("Weight","Вес","Gewicht"));
+            Ui.Set(weightValue,inv!=null?inv.GetTotalWeight().ToString("0.#"):(nativeWeight!=null?nativeWeight.text:"—"));
+
+            float pad=layout.Padding*sx, rowTop=dock.Top-layout.Padding*sy;
+            float inner=dock.Width-2*pad, actionGap=px*.12f;
+            float takeWidth=Mathf.Min(px*1.75f,inner*.18f), stackWidth=Mathf.Min(px*2.35f,inner*.23f);
+            float weightWidth=Mathf.Min(px*1.95f,inner*.19f);
+            float right=dock.Left+dock.Width-pad;
+            float stackX=right-stackWidth, takeX=stackX-actionGap-takeWidth;
+            float weightX=takeX-actionGap-weightWidth;
+            float left=dock.Left+pad, countWidth=Mathf.Min(px*.96f,(weightX-left)*.26f);
+            float titleMax=Mathf.Max(px*.50f,weightX-left-countWidth-px*.20f);
+            float titleW=Mathf.Min(titleMax,(title.GetPreferredValues(title.text).x+dx*.06f)*sx);
+            float rowHeight=py*.43f;
+            PutCanvas(title.rectTransform,space,left,rowTop,titleW,rowHeight);
+            PutCanvas(count.rectTransform,space,left+titleW+px*.10f,rowTop,countWidth,rowHeight);
+            PutCanvas(weightCard,space,weightX,rowTop,weightWidth,rowHeight);
+            PutCanvas(weightLabel.rectTransform,space,weightX+px*.10f,rowTop,weightWidth*.45f,rowHeight);
+            PutCanvas(weightValue.rectTransform,space,weightX+weightWidth*.47f,rowTop,weightWidth*.46f,rowHeight);
+            if(takeRect!=null) PutCanvas(takeRect.Rect,space,takeX,rowTop,takeWidth,rowHeight);
+            if(stackRect!=null) PutCanvas(stackRect.Rect,space,stackX,rowTop,stackWidth,rowHeight);
         }
 
         internal void Restore()
         {
-            if(root!=null && placed)
-            {
-                if(Vector2.Distance(root.anchoredPosition,appliedPosition)<.2f) root.anchoredPosition=originalPosition;
-                if(Vector3.Distance(root.localScale,appliedScale)<.002f) root.localScale=originalScale;
-            }
+            if(root!=null && placed && Vector2.Distance(root.anchoredPosition,appliedPosition)<.2f)
+                root.anchoredPosition=originalPosition;
             foreach(var skin in slots) skin.Restore(); slots.Clear(); slotRects.Clear();
-            takeState?.Restore(); stackState?.Restore(); nameState?.Restore(); weightState?.Restore();
-            backgroundState?.Restore(); weightBackground?.Restore(); EquipmentPreview.DestroyNode(solid);
-            takeState=null; stackState=null; nameState=null; weightState=null; backgroundState=null; weightBackground=null;
-            root=null; background=null; solid=null; weightRect=null; placed=false;
+            takeState?.Restore(); stackState?.Restore(); takeRect?.Restore(); stackRect?.Restore();
+            if(lastReduction>0f) { areaState?.Restore(); viewportState?.Restore(); scrollbarState?.Restore(); }
+            foreach(var entry in hidden) if(entry.Key!=null) entry.Key.enabled=entry.Value;
+            hidden.Clear();
+            if(background!=null && background.GetComponent<Image>() is Image bg) bg.color=oldBackground;
+            EquipmentPreview.DestroyNode(frame);
+            current=null; root=null; background=null; frame=null; nativeName=null; nativeWeight=null;
+            takeState=null; stackState=null; takeRect=null; stackRect=null;
+            scroll=null; scrollArea=null; viewport=null; scrollbar=null;
+            areaState=null; viewportState=null; scrollbarState=null; lastReduction=-1; placed=false;
         }
     }
 }

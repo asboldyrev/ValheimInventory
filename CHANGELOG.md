@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.18 — experimental
+- Compact one-row inventory header: title, adjacent occupancy fraction, weight meter, armor, equipment. Remove equipment collapse and keep the original six equipment cells always visible at native grid pitch.
+- Place up to eight virtual inventory slots beneath equipment in four columns, without changing normal gameplay HUD or bindings.
+- Display a full solid red weight meter and flashing red weight number when overweight.
+- Dock the container flush beneath the player window with matching width/background, matching title styling, adjacent occupied/total count, weight card and compact native action buttons on the right.
+- Fix scroll-dependent container positioning: use the stable native background, never off-screen content-cell bounds, never scale the container root or switch sides. Preserve native scroll and resize its fixed viewport only on constrained layouts where supported.
+- Add layout regression tests and restore native container geometry and visual state when disabled; no change to transfer or save mechanics.
+
 ## 0.1.17 — experimental
 - Make the player and native container backgrounds opaque with solid Core-colored underlays.
 - Add understated cell surfaces/borders and a separate warm outline for quick-slot bindings without blocking item icons. Replace the blue worn-item decoration with a tinted frame.

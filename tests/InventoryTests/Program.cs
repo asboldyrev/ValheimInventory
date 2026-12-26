@@ -260,48 +260,49 @@ Console.WriteLine("Quick-slot visual layout tests passed.");
 
 
 foreach (int rows in new[] { 4, 5, 6, 9 })
-foreach (int quick in new[] { 0, 1, 3, 8 })
+foreach (int quick in new[] { 0, 1, 3, 4, 5, 8 })
 {
-    var open = new InventoryWindowLayout(8,rows,100,100,90,90,false,quick);
-    var closed = new InventoryWindowLayout(8,rows,100,100,90,90,true,quick);
-    Check(open.EquipmentLeft > open.GridWidth,"No overlap between ordinary or equipment cells");
-    Check(open.Width > closed.Width,"Collapse reduces panel width");
-    Check(open.BodyHeight >= open.GridHeight && open.BodyHeight >= 2*open.EquipmentStep+90,"All visible rows fit");
-    Check(open.Height >= open.HeaderHeight + open.BodyHeight + open.Padding,"Ordinary grid fits");
+    var window = new InventoryWindowLayout(8,rows,100,100,90,90,quick);
+    Check(window.EquipmentLeft > window.GridWidth,"No overlap between ordinary or equipment cells");
+    Check(window.EquipmentStep==100,"Equipment rows match native pitch");
+    Check(window.BodyHeight >= window.GridHeight && window.BodyHeight >= 2*window.EquipmentStep+90,"All visible rows fit");
+    Check(window.Height >= window.HeaderHeight + window.BodyHeight + window.Padding,"Ordinary grid fits");
+    Check(window.ArmorWidth+window.WeightWidth+12<=window.GridWidth,"Metrics fit beside title in ordinary header");
+    Check(window.HeaderHeight<100,"Compact single-row header");
+    Check(window.QuickRows==(quick+3)/4,"Four virtual slots in each row");
     if (quick>0)
     {
-        Check(open.QuickTop > open.HeaderHeight+open.BodyHeight,"Quick slots below grid");
-        Check(open.Height >= open.QuickTop+open.QuickSize,"Quick slots inside window");
-        Check(closed.ContentWidth >= (quick-1)*closed.QuickStep+closed.QuickSize,"Quick shortcuts fit collapsed view");
+        Check(window.QuickTop > window.HeaderHeight+window.Padding+2*window.EquipmentStep+90,"Quick slots below equipment");
+        Check(window.Height >= window.QuickTop+window.QuickHeight,"Quick slots inside window");
+        Check(window.SidebarWidth >= (Math.Min(4,quick)-1)*window.QuickStep+window.QuickSize,"Quick shortcuts fit sidebar");
     }
 }
-Check(InventoryWindowLayout.MayCollapse(true,false,false,false),"Manual collapse");
-Check(!InventoryWindowLayout.MayCollapse(true,true,false,false),"Drag expands equipment");
-Check(!InventoryWindowLayout.MayCollapse(true,false,true,false),"Gamepad expands equipment");
-Check(!InventoryWindowLayout.MayCollapse(true,false,false,true),"Overflow expands equipment");
-Check(!InventoryWindowLayout.MayCollapse(false,false,false,false),"Equipment is open by default");
+var compactSixRows=new InventoryWindowLayout(8,6,100,100,90,90,8);
+Check(compactSixRows.BodyHeight==compactSixRows.GridHeight,"Eight shortcuts do not extend six-row inventory");
+Check(compactSixRows.QuickRows==2 && compactSixRows.QuickStep==100 && compactSixRows.QuickRowStep==100 &&
+    compactSixRows.QuickSize==90,"Two rows of four at native pitch");
 Check(InventoryWindowLayout.WeightFraction(150,300)==.5f,"Weight meter ratio");
-Check(InventoryWindowLayout.WeightFraction(350,300)==1f,"Overweight meter clamp");
+Check(InventoryWindowLayout.WeightFraction(350,300)==1f && InventoryWindowLayout.Overweight(350,300),"Overweight meter clamp and red state");
+Check(!InventoryWindowLayout.Overweight(300,300) && !InventoryWindowLayout.Overweight(100,0),"Capacity and unknown maximum are not overload");
 Check(InventoryWindowLayout.WeightFraction(0,0)==0f,"Missing capacity guard");
-Console.WriteLine("Unified window layout tests passed.");
+Console.WriteLine("Compact unified window layout tests passed.");
 
-// Compact metric widths must not grow with the equipment column.
-var metricExpanded=new InventoryWindowLayout(8,6,100,100,90,90,false,8);
-var metricCollapsed=new InventoryWindowLayout(8,6,100,100,90,90,true,8);
-Check(metricExpanded.ArmorWidth==metricCollapsed.ArmorWidth && metricExpanded.WeightWidth==metricCollapsed.WeightWidth,
-    "Metric cards do not stretch during equipment collapse");
-Check(metricExpanded.ArmorWidth+metricExpanded.WeightWidth+12<=metricCollapsed.GridWidth,
-    "Compact metrics fit the ordinary grid");
-Check(metricExpanded.QuickStep==100 && metricExpanded.QuickSize==90,"Quick tiles match native columns and cell size");
-var chestBelow=ContainerWindowLayout.Choose(620,375,900,450,580,1050);
-Check(!chestBelow.Beside && chestBelow.Scale==1,"Prefer full-sized chest below completed player window");
-var chestBeside=ContainerWindowLayout.Choose(620,375,900,160,590,1050);
-Check(chestBeside.Beside && chestBeside.Scale>.9f && chestBeside.Scale<=1,"Use side when bottom is cramped");
-var chestSmall=ContainerWindowLayout.Choose(620,375,500,280,100,500);
-Check(!chestSmall.Beside && chestSmall.Scale<1 && chestSmall.Scale>0 &&
-    620*chestSmall.Scale<=500.01f && 375*chestSmall.Scale<=280.01f,"Fit chest without overlapping windows");
-Check(ContainerWindowLayout.Choose(620,375,0,-10,0,0).Scale==0,"Guard against unavailable space");
-Console.WriteLine("Compact metrics and container layout tests passed.");
+var chestDock=ContainerWindowLayout.Below(40,550,980,375,0,46,100);
+Check(chestDock.Left==40 && chestDock.Top==550 && chestDock.Width==980 && chestDock.Height==375 &&
+    chestDock.ViewportReduction==0,"Container touches bag and preserves fixed native viewport");
+var clippedDock=ContainerWindowLayout.Below(40,325,980,375,0,46,100);
+Check(clippedDock.Left==40 && clippedDock.Top==325 && clippedDock.Width==980 &&
+    clippedDock.Height==279 && clippedDock.ViewportReduction==96,"Constrain only viewport height without changing width/scale");
+var crampedDock=ContainerWindowLayout.Below(40,80,980,375,0,46,100);
+Check(crampedDock.Height==0,"Fail safely when even a minimum visible area cannot fit");
+// Scroll offset is deliberately not an input: viewport motion does not reflow the panel.
+for(int offset=-2000;offset<=2000;offset+=100)
+{
+    var stable=ContainerWindowLayout.Below(40,550,980,375,0,46,100);
+    Check(stable.Left==chestDock.Left && stable.Top==chestDock.Top &&
+        stable.Width==chestDock.Width && stable.Height==chestDock.Height,"Dock invariant with scrolling");
+}
+Console.WriteLine("Fixed container docking tests passed.");
 
 sealed class MockGrid { }
 sealed class MockItem { }

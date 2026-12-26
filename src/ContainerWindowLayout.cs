@@ -2,26 +2,24 @@ using System;
 
 namespace ValheimInventory
 {
+    // Geometry derived exclusively from the fixed container background/viewport,
+    // never from the positions or number of currently scrolled content cells.
     internal static class ContainerWindowLayout
     {
-        internal readonly struct Placement
+        internal readonly struct Dock
         {
-            internal readonly bool Beside;
-            internal readonly float Scale;
-            internal Placement(bool beside,float scale) { Beside=beside; Scale=scale; }
+            internal readonly float Left, Top, Width, Height, ViewportReduction;
+            internal Dock(float left,float top,float width,float height,float reduction)
+            { Left=left; Top=top; Width=width; Height=height; ViewportReduction=reduction; }
         }
-        private static float Fit(float width,float height,float availableWidth,float availableHeight)
-            => width>0 && height>0
-                ? Math.Max(0,Math.Min(1,Math.Min(availableWidth/width,availableHeight/height))) : 0;
-        internal static Placement Choose(float width,float height,float belowWidth,float belowHeight,
-            float besideWidth,float besideHeight)
+        internal static Dock Below(float bagLeft,float bagBottom,float bagWidth,
+            float nativeHeight,float canvasBottom,float bottomMargin,float minimumHeight)
         {
-            float below=Fit(width,height,belowWidth,belowHeight);
-            float beside=Fit(width,height,besideWidth,besideHeight);
-            // Preserve a comfortably sized panel beneath the bag. If that would
-            // make the chest appreciably smaller, use the free strip beside it.
-            bool right=below<.82f && beside>below;
-            return new Placement(right,right?beside:below);
+            float available=Math.Max(0,bagBottom-canvasBottom-bottomMargin);
+            float natural=Math.Max(0,nativeHeight);
+            float height=Math.Min(natural,available);
+            if(height<minimumHeight) height=0;
+            return new Dock(bagLeft,bagBottom,bagWidth,height,Math.Max(0,natural-height));
         }
     }
 }

@@ -15,26 +15,18 @@ namespace ValheimInventory
     internal sealed class EquipmentPreview
     {
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        private static readonly string[] En = { "Head", "Chest", "Legs", "Cape", "Utility", "Trinket" };
-        private static readonly string[] Ru = { "Голова", "Тело", "Ноги", "Плащ", "Аксессуар", "Безделушка" };
-        private static readonly string[] De = { "Kopf", "Brust", "Beine", "Umhang", "Zubehör", "Schmuck" };
         private static readonly Vector2 TopLeft = new Vector2(0,1);
         private static readonly MethodInfo Armor = NumberMethod(typeof(Player), "GetBodyArmor");
         private static readonly MethodInfo MaxWeight = NumberMethod(typeof(Player), "GetMaxCarryWeight");
         private static readonly MethodInfo TotalWeight = NumberMethod(typeof(Inventory), "GetTotalWeight");
-        private static readonly MethodInfo Gamepad = typeof(ZInput).GetMethod("IsGamepadActive",
-            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
         private sealed class Cell
         {
             internal RectTransform Rect;
             internal InventoryCellSkin Skin;
             internal Vector2 Original, Target;
-            internal TextMeshProUGUI Label, Quality;
+            internal TextMeshProUGUI Quality;
             internal Graphic NativeQuality;
             internal bool QualityEnabled;
-            internal CanvasGroup Group;
-            internal bool OwnGroup, GroupHidden, Interactable, Blocks;
-            internal float Alpha;
         }
         private readonly List<Cell> cells = new List<Cell>();
         private readonly Dictionary<Graphic,bool> hiddenStats = new Dictionary<Graphic,bool>();
@@ -42,16 +34,15 @@ namespace ValheimInventory
         private readonly ContainerPreview container;
         private bool containerFailed;
         private RectTransform first, panel, equipmentHeading, quickHost, weightTrack, weightFill, armorCard, weightCard;
-        private TextMeshProUGUI title, occupancy, armorLabel, armorText, weightLabel, weightText, foldText, quickHeading, equipTitle;
+        private TextMeshProUGUI title, occupancy, armorLabel, armorText, weightLabel, weightText, quickHeading, equipTitle;
         private RectTransform parent;
-        private Button fold;
         private Image nativeBackground;
         private Color originalBackground;
         private Vector2 pitch;
         private int width, rows, regular;
         private object activeGrid;
         private string revision;
-        private bool collapseRequested, reported;
+        private bool reported;
         internal bool Active => cells.Count > SlotLayout.EquipmentCount && panel != null &&
             first != null && first.gameObject.activeInHierarchy;
         internal RectTransform QuickHost => Active && quickHost != null && quickHost.gameObject.activeInHierarchy ? quickHost : null;
@@ -93,12 +84,6 @@ namespace ValheimInventory
             catch { return false; }
         }
 
-        private static bool GamepadActive()
-        {
-            try { return Gamepad != null && Gamepad.Invoke(null,null) is bool active && active; }
-            catch { return false; }
-        }
-
         internal static Transform TransformOf(object value)
             => value is GameObject go ? go.transform : value is Component c ? c.transform : null;
 
@@ -108,7 +93,7 @@ namespace ValheimInventory
         private static void Put(RectTransform r, float x, float y, float w, float h)
             => Ui.Place(r,TopLeft,TopLeft,x,-y,w,h);
 
-        private static TextMeshProUGUI Text(Transform parent, TextRole role, Tone tone,
+        internal static TextMeshProUGUI Text(Transform parent, TextRole role, Tone tone,
             TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft, bool strong = false)
         {
             var t = ModCore.UI.Text(parent,"",role,tone,alignment,false,strong);
@@ -118,7 +103,7 @@ namespace ValheimInventory
             return t;
         }
 
-        private static void FontSize(TextMeshProUGUI text,float size)
+        internal static void FontSize(TextMeshProUGUI text,float size)
         {
             text.fontSize=size; text.fontSizeMax=size; text.fontSizeMin=Mathf.Min(10,size);
         }
@@ -127,15 +112,6 @@ namespace ValheimInventory
         {
             var rect=cell.Rect;
             cell.Skin=new InventoryCellSkin(rect,element);
-            if (index >= regular)
-            {
-                // Place captions in the window, not inside the native cell's
-                // potentially clipped visual hierarchy.
-                cell.Label=Text(panel,TextRole.Caption,Tone.Muted,TextAlignmentOptions.Center);
-                FontSize(cell.Label,pitch.y*.15f);
-                cell.Group=rect.GetComponent<CanvasGroup>();
-                if (cell.Group==null) { cell.Group=rect.gameObject.AddComponent<CanvasGroup>(); cell.OwnGroup=true; }
-            }
             // Native quality is already real item quality; replace only the known
             // native quality graphic, leaving durability, stack and hotbar indexes alone.
             cell.NativeQuality=GraphicOf(Read(element,"m_quality"));
@@ -155,10 +131,7 @@ namespace ValheimInventory
             panel.SetAsFirstSibling();
             panel.anchorMin=panel.anchorMax=TopLeft; panel.pivot=TopLeft;
             title=Text(panel,TextRole.Title,Tone.Ink,TextAlignmentOptions.MidlineLeft,true);
-            occupancy=Text(panel,TextRole.Caption,Tone.Muted,TextAlignmentOptions.Center);
-            fold=u.Button(panel,"",()=>collapseRequested=!collapseRequested);
-            foldText=fold.GetComponentInChildren<TextMeshProUGUI>(true);
-            if (foldText!=null) { foldText.enableAutoSizing=true; foldText.fontSizeMin=10; foldText.fontSizeMax=foldText.fontSize; }
+            occupancy=Text(panel,TextRole.Caption,Tone.Muted,TextAlignmentOptions.MidlineLeft);
             armorCard=u.Panel(panel,"Armor metric",Surface.Card,1,false);
             armorLabel=Text(armorCard,TextRole.Caption,Tone.Muted);
             armorText=Text(armorCard,TextRole.Body,Tone.Accent,TextAlignmentOptions.MidlineRight,true);
@@ -168,6 +141,7 @@ namespace ValheimInventory
             weightTrack=u.Panel(weightCard,"WeightTrack",Surface.Track,1,false);
             equipTitle=Text(panel,TextRole.Caption,Tone.Muted,TextAlignmentOptions.Center,true);
             weightFill=u.Panel(weightTrack,"WeightFill",Surface.Fill,1,false);
+            weightFill.GetComponent<Image>().sprite=null; // solid tint, not gold texture multiplied by red
             equipmentHeading=Ui.Node(panel,"EquipmentHeading");
             var rule=u.Rule(equipmentHeading);
             Ui.Stretch(rule,0,0,0,0);
@@ -197,25 +171,6 @@ namespace ValheimInventory
             if (graphic==null) return;
             if (!hiddenStats.ContainsKey(graphic)) hiddenStats.Add(graphic,graphic.enabled);
             graphic.enabled=false;
-        }
-
-        private void SetHidden(Cell cell, bool hidden)
-        {
-            if (cell.Group==null) return;
-            if (hidden && !cell.GroupHidden)
-            {
-                cell.Alpha=cell.Group.alpha; cell.Interactable=cell.Group.interactable; cell.Blocks=cell.Group.blocksRaycasts;
-                cell.GroupHidden=true;
-            }
-            if (hidden)
-            {
-                cell.Group.alpha=0; cell.Group.interactable=false; cell.Group.blocksRaycasts=false;
-            }
-            else if (cell.GroupHidden)
-            {
-                cell.Group.alpha=cell.Alpha; cell.Group.interactable=cell.Interactable; cell.Group.blocksRaycasts=cell.Blocks;
-                cell.GroupHidden=false;
-            }
         }
 
         internal void Tick(Player player, QuickSlots quickSlots)
@@ -267,15 +222,12 @@ namespace ValheimInventory
                 CreateWindow(gui,elements);
                 log($"Unified inventory: {w}x{h}; {regular} regular + 6 equipment cells; native controls retained.");
             }
-            int used=0; bool overflow=false;
+            int used=0;
             var boundKeys=quickSlots?.BoundKeys(inv);
             for (int i=0;i<cells.Count;i++)
             {
                 var cell=cells[i]; var item=inv.GetItemAt(i%w,i/w);
                 if (i<regular && item!=null) used++;
-                if (i>=regular && item!=null &&
-                    (EquipmentArrange.EquipmentKind(item)!=i-regular || (!player.IsItemEquiped(item) && !item.m_equipped)))
-                    overflow=true;
                 if (cell.Quality!=null && cell.NativeQuality!=null)
                 {
                     cell.NativeQuality.enabled=false;
@@ -285,10 +237,8 @@ namespace ValheimInventory
                 cell.Skin.Set(i<regular && boundKeys!=null && boundKeys.ContainsKey(i),
                     item!=null && (player.IsItemEquiped(item) || item.m_equipped));
             }
-            bool dragging=Read(gui,"m_dragGo") is UnityEngine.Object drag && drag!=null;
-            bool collapsed=InventoryWindowLayout.MayCollapse(collapseRequested,dragging,GamepadActive(),overflow);
             int quickCount=quickSlots?.Count??0;
-            var geometry=new InventoryWindowLayout(w,h,step.x,step.y,a.rect.width,a.rect.height,collapsed,quickCount);
+            var geometry=new InventoryWindowLayout(w,h,step.x,step.y,a.rect.width,a.rect.height,quickCount);
             // Start from the original ordinary grid. Only move down when the new
             // header would otherwise extend above the root canvas.
             var local=a.localPosition;
@@ -306,31 +256,27 @@ namespace ValheimInventory
             panel.localPosition=new Vector3(left,top+shift,0);
             panel.sizeDelta=new Vector2(geometry.Width,geometry.Height);
             float pad=geometry.Padding, dy=step.y, dx=step.x;
-            // Titles are intentionally larger than metric labels, and metric cards
-            // have fixed pitch-relative widths regardless of equipment visibility.
-            float foldWidth=Mathf.Min(geometry.ContentWidth*.40f,dx*2.48f);
-            float countWidth=Mathf.Min(geometry.ContentWidth*.23f,dx*1.65f);
-            FontSize(title,dy*.34f); FontSize(occupancy,dy*.17f);
-            if (foldText!=null) FontSize(foldText,dy*.17f);
-            Put(title.rectTransform,pad,pad,geometry.ContentWidth-foldWidth-countWidth-dx*.20f,dy*.36f);
-            Put(occupancy.rectTransform,pad+geometry.ContentWidth-foldWidth-countWidth-dx*.10f,pad,countWidth,dy*.36f);
-            Put((RectTransform)fold.transform,pad+geometry.ContentWidth-foldWidth,pad,foldWidth,dy*.36f);
-            Ui.Set(title,ModCore.Translate("Inventory","Инвентарь","Inventar"));
-            Ui.Set(occupancy,ModCore.Translate("Cells","Ячейки","Plätze")+" "+used+"/"+regular);
-            Ui.Set(foldText,collapsed?ModCore.Translate("Show equipment","Показать экипировку","Ausrüstung zeigen"):
-                collapseRequested?ModCore.Translate("Equipment (in use)","Экипировка (занята)","Ausrüstung (belegt)"):
-                ModCore.Translate("Hide equipment","Скрыть экипировку","Ausrüstung ausblenden"));
-            float rowY=pad+dy*.45f;
+            // Single compact header: title, count, weight, armor and equipment.
             float armorWidth=geometry.ArmorWidth, weightWidth=geometry.WeightWidth;
-            Put(armorCard,pad,rowY,armorWidth,dy*.48f);
-            Put(weightCard,pad+armorWidth+dx*.12f,rowY,weightWidth,dy*.48f);
+            float weightX=pad+geometry.GridWidth-armorWidth-weightWidth-dx*.12f;
+            float armorX=weightX+weightWidth+dx*.12f;
+            float countW=Mathf.Min(dx*.94f,Mathf.Max(dx*.54f,(weightX-pad)*.30f));
+            float titleMax=Mathf.Max(dx*.50f,weightX-pad-countW-dx*.20f);
+            FontSize(title,dy*.32f); FontSize(occupancy,dy*.18f);
+            Ui.Set(title,ModCore.Translate("Inventory","Инвентарь","Inventar"));
+            Ui.Set(occupancy,used+"/"+regular);
+            float titleW=Mathf.Min(titleMax,title.GetPreferredValues(title.text).x+dx*.06f);
+            Put(title.rectTransform,pad,pad,titleW,dy*.42f);
+            Put(occupancy.rectTransform,pad+titleW+dx*.10f,pad,countW,dy*.42f);
+            Put(weightCard,weightX,pad,weightWidth,dy*.43f);
+            Put(armorCard,armorX,pad,armorWidth,dy*.43f);
             FontSize(armorLabel,dy*.16f); FontSize(armorText,dy*.25f);
             FontSize(weightLabel,dy*.16f); FontSize(weightText,dy*.22f);
-            Put(armorLabel.rectTransform,dx*.12f,dy*.04f,armorWidth*.51f,dy*.40f);
-            Put(armorText.rectTransform,armorWidth*.52f,dy*.04f,armorWidth*.40f,dy*.40f);
-            Put(weightLabel.rectTransform,dx*.12f,dy*.02f,weightWidth*.33f,dy*.28f);
-            Put(weightText.rectTransform,weightWidth*.34f,dy*.02f,weightWidth*.60f,dy*.28f);
-            Put(weightTrack,dx*.12f,dy*.32f,weightWidth-dx*.24f,dy*.085f);
+            Put(armorLabel.rectTransform,dx*.10f,0,armorWidth*.50f,dy*.43f);
+            Put(armorText.rectTransform,armorWidth*.52f,0,armorWidth*.40f,dy*.43f);
+            Put(weightLabel.rectTransform,dx*.10f,0,weightWidth*.33f,dy*.27f);
+            Put(weightText.rectTransform,weightWidth*.34f,0,weightWidth*.60f,dy*.27f);
+            Put(weightTrack,dx*.10f,dy*.30f,weightWidth-dx*.20f,dy*.08f);
             Ui.Set(armorLabel,ModCore.Translate("Armor","Защита","Rüstung"));
             Ui.Set(weightLabel,ModCore.Translate("Weight","Вес","Gewicht"));
             if (TryNumber(Armor,player,out float armor))
@@ -347,20 +293,17 @@ namespace ValheimInventory
                 float fraction=InventoryWindowLayout.WeightFraction(weight,maxWeight);
                 Put(weightFill,0,0,weightTrack.rect.width*fraction,weightTrack.rect.height);
                 weightFill.gameObject.SetActive(fraction>0);
-                weightFill.GetComponent<Image>().color=weight>maxWeight?ModCore.UI.C(Tone.Warning):Color.white;
+                bool overloaded=InventoryWindowLayout.Overweight(weight,maxWeight);
+                var red=new Color(.94f,.16f,.12f,1f);
+                weightFill.GetComponent<Image>().color=overloaded?red:ModCore.UI.C(Tone.Accent);
+                weightText.color=overloaded?(Mathf.Repeat(Time.unscaledTime,1f)<.5f?red:new Color(.65f,.14f,.10f,1f)):ModCore.UI.C(Tone.Ink);
                 HideStat(gui,"Weight","m_weight");
             }
             else weightCard.gameObject.SetActive(false);
-            equipTitle.gameObject.SetActive(!collapsed);
-            if (!collapsed)
-            {
-                FontSize(equipTitle,dy*.18f);
-                Put(equipTitle.rectTransform,pad+geometry.EquipmentLeft,rowY,dx+a.rect.width,dy*.48f);
-                Ui.Set(equipTitle,ModCore.Translate("Equipment","Экипировка","Ausrüstung"));
-            }
-            equipmentHeading.gameObject.SetActive(!collapsed);
-            Put(equipmentHeading,pad+geometry.GridWidth+dx*.20f,geometry.HeaderHeight+pad,
-                1,geometry.BodyHeight);
+            FontSize(equipTitle,dy*.19f);
+            Put(equipTitle.rectTransform,pad+geometry.SidebarLeft,pad,geometry.SidebarWidth,dy*.42f);
+            Ui.Set(equipTitle,ModCore.Translate("Equipment","Экипировка","Ausrüstung"));
+            Put(equipmentHeading,pad+geometry.GridWidth+dx*.20f,geometry.HeaderHeight+pad,1,geometry.BodyHeight);
             for (int i=0;i<cells.Count;i++)
             {
                 var cell=cells[i];
@@ -369,12 +312,6 @@ namespace ValheimInventory
                 {
                     int slot=i-regular;
                     cell.Target=cells[0].Original+new Vector2(geometry.EquipmentLeft+(slot%2)*dx,shift-(slot/2)*geometry.EquipmentStep);
-                    SetHidden(cell,collapsed);
-                    cell.Label.gameObject.SetActive(!collapsed);
-                    Put(cell.Label.rectTransform,pad+geometry.EquipmentLeft+(slot%2)*dx,
-                        pad+geometry.HeaderHeight+(slot/2)*geometry.EquipmentStep+a.rect.height+1,
-                        a.rect.width,dy*.19f);
-                    Ui.Set(cell.Label,ModCore.Translate(En[slot],Ru[slot],De[slot]));
                 }
                 cell.Rect.anchoredPosition=cell.Target;
             }
@@ -382,15 +319,15 @@ namespace ValheimInventory
             quickHeading.gameObject.SetActive(quickCount>0);
             if (quickCount>0)
             {
-                Put(quickHeading.rectTransform,pad,geometry.HeaderHeight+geometry.BodyHeight+pad,
-                    geometry.ContentWidth,dy*.26f);
+                Put(quickHeading.rectTransform,pad+geometry.SidebarLeft,geometry.QuickTop-dy*.27f,
+                    geometry.SidebarWidth,dy*.25f);
                 FontSize(quickHeading,dy*.19f);
                 Ui.Set(quickHeading,ModCore.Translate("Quick slots","Быстрые слоты","Schnellplätze"));
-                Put(quickHost,pad,geometry.QuickTop,geometry.ContentWidth,geometry.QuickSize+dy*.5f);
+                Put(quickHost,pad+geometry.SidebarLeft,geometry.QuickTop,geometry.SidebarWidth,geometry.QuickHeight);
             }
             if (!containerFailed)
             {
-                try { container.Tick(gui,panel); }
+                try { container.Tick(gui,panel,geometry,dx,dy); }
                 catch (Exception e)
                 {
                     container.Restore(); containerFailed=true;
@@ -412,10 +349,8 @@ namespace ValheimInventory
             {
                 if (cell.Rect!=null && Vector2.Distance(cell.Rect.anchoredPosition,cell.Target)<.1f)
                     cell.Rect.anchoredPosition=cell.Original;
-                SetHidden(cell,false);
-                if (cell.Group!=null && cell.OwnGroup) UnityEngine.Object.Destroy(cell.Group);
                 if (cell.NativeQuality!=null) cell.NativeQuality.enabled=cell.QualityEnabled;
-                cell.Skin?.Restore(); DestroyNode(cell.Label); DestroyNode(cell.Quality);
+                cell.Skin?.Restore(); DestroyNode(cell.Quality);
             }
             foreach (var entry in hiddenStats) if (entry.Key!=null) entry.Key.enabled=entry.Value;
             hiddenStats.Clear();
