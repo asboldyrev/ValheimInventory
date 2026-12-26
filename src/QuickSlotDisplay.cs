@@ -386,6 +386,7 @@ namespace ValheimInventory
             var inv=player.GetInventory();
             if (inv==null) { Hide(); return; }
             if (InventoryGui.IsVisible()) { hud.Remove(); TickInventory(inv,host); }
+            else if (host != null && host.gameObject.activeInHierarchy) { hud.Remove(); } // retain strip during closing
             else { inventory.Remove(); TickHud(inv); }
         }
         internal void Hide() { hud.Remove(); inventory.Remove(); }

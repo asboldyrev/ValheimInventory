@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.19 — experimental
+- Dock the container at the width of the regular player grid, excluding equipment and virtual slots.
+- Keep the action buttons on the header row when their full widths fit; otherwise move them to their own right-aligned row. Reserve space for the title, count and current weight.
+- Give the vertical scrollbar a separate gutter, fit the native viewport below the header, and keep native cell pitch, clipping, vertical offset and input handling.
+- Defer restoring the vanilla inventory and container visuals until their native hierarchy is hidden; retain the integrated quick slots through the closing animation.
+- Add layout regression tests. No changes to item data, grid capacity, transfer logic or hotkey bindings.
+
 ## 0.1.18 — experimental
 - Compact one-row inventory header: title, adjacent occupancy fraction, weight meter, armor, equipment. Remove equipment collapse and keep the original six equipment cells always visible at native grid pitch.
 - Place up to eight virtual inventory slots beneath equipment in four columns, without changing normal gameplay HUD or bindings.

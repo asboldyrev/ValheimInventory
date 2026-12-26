@@ -304,6 +304,32 @@ for(int offset=-2000;offset<=2000;offset+=100)
 }
 Console.WriteLine("Fixed container docking tests passed.");
 
+// Header, gutter and docking checks at normal and narrow UI widths.
+foreach(int columns in new[]{4,6,8,10})
+{
+    var bag=new InventoryWindowLayout(columns,6,100,100,90,90,8);
+    float main=ContainerWindowLayout.MainWidth(bag);
+    Check(main==bag.GridWidth+2*bag.Padding && main<bag.Width,"Chest excludes sidebar");
+    var area=ContainerWindowLayout.ArrangeGrid(40,main,bag.Padding);
+    Check(area.GridLeft+area.GridWidth<area.TrackLeft && area.Left+area.Width<area.TrackLeft &&
+        area.TrackLeft+area.TrackWidth<40+main,"Scrollbar gutter clears cells and viewport within main panel");
+    foreach(float preferred in new[]{70f,150f,320f,1000f})
+    {
+        var header=ContainerWindowLayout.ArrangeHeader(bag.GridWidth,100,100,preferred,60,true,true);
+        Check(header.TitleWidth>0 && header.CountX>=header.TitleWidth &&
+            header.CountX+header.CountWidth<=header.WeightX+.001f,"Count and weight cannot overlap title");
+        Check(header.TakeX+header.TakeWidth<=header.StackX+.001f &&
+            header.StackX+header.StackWidth<=bag.GridWidth+.001f,"Buttons fit their row");
+        if(!header.TwoRows) Check(header.WeightX+header.WeightWidth<=header.TakeX+.001f,"One-row actions clear weight");
+        else Check(header.ActionOffset>=43 && header.Height>43,"Two-row actions reserve vertical space");
+        if(preferred==1000) Check(header.TwoRows,"Very long title moves actions to second row");
+    }
+}
+var shortHeader=ContainerWindowLayout.ArrangeHeader(790,100,100,100,60,true,true);
+var longHeader=ContainerWindowLayout.ArrangeHeader(790,100,100,350,60,true,true);
+Check(!shortHeader.TwoRows && longHeader.TwoRows,"Long header adapts instead of shrinking buttons");
+Console.WriteLine("Container header and scroll gutter tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

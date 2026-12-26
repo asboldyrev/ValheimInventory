@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.18";
+        public const string Version = "0.1.19";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private float nextArrange;
@@ -96,10 +96,14 @@ namespace ValheimInventory
             }
             try
             {
-                if (!preview.Value || ModCore.SettingsOpen || Player.m_localPlayer == null || !InventoryGui.IsVisible())
+                if (!preview.Value || ModCore.SettingsOpen || Player.m_localPlayer == null)
                     view.Restore();
-                else
+                else if (InventoryGui.IsVisible())
                     view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots);
+                else if (!view.Active)
+                    view.Restore();
+                // IsVisible can turn false at the start of the game's closing
+                // animation. Keep the existing styled hierarchy until hidden.
             }
             catch (Exception e)
             {

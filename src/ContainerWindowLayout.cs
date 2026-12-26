@@ -21,5 +21,55 @@ namespace ValheimInventory
             if(height<minimumHeight) height=0;
             return new Dock(bagLeft,bagBottom,bagWidth,height,Math.Max(0,natural-height));
         }
+        // All widths here are in one coordinate system (root canvas units).
+        internal readonly struct Header
+        {
+            internal readonly float TitleWidth, CountX, CountWidth, WeightX, WeightWidth,
+                TakeX, TakeWidth, StackX, StackWidth, ActionOffset, Height;
+            internal bool TwoRows => ActionOffset>0;
+            internal Header(float titleWidth,float countX,float countWidth,float weightX,float weightWidth,
+                float takeX,float takeWidth,float stackX,float stackWidth,float actionOffset,float height)
+            { TitleWidth=titleWidth; CountX=countX; CountWidth=countWidth; WeightX=weightX; WeightWidth=weightWidth;
+              TakeX=takeX; TakeWidth=takeWidth; StackX=stackX; StackWidth=stackWidth; ActionOffset=actionOffset; Height=height; }
+        }
+
+        internal static Header ArrangeHeader(float inner,float px,float py,float preferredTitle,float preferredCount,bool take,bool stack)
+        {
+            float gap=px*.12f, row=py*.43f;
+            float count=Math.Min(px*1.10f,Math.Max(px*.60f,preferredCount));
+            float weight=Math.Min(px*1.70f,inner*.28f);
+            float takeWidth=take?px*1.70f:0, stackWidth=stack?px*2.30f:0;
+            float actionGap=take&&stack?gap:0;
+            float actionWidth=takeWidth+stackWidth+actionGap;
+            if(actionWidth>inner && actionWidth>0)
+            {
+                float scale=Math.Max(0,inner-actionGap)/(takeWidth+stackWidth);
+                takeWidth*=scale; stackWidth*=scale; actionWidth=takeWidth+stackWidth+actionGap;
+            }
+            bool wrap=actionWidth>0 && preferredTitle+count+weight+2*gap+gap+actionWidth>inner;
+            float weightX=inner-weight-(wrap||actionWidth==0?0:actionWidth+gap);
+            float titleWidth=Math.Max(0,Math.Min(preferredTitle,weightX-count-2*gap));
+            float stackX=inner-stackWidth;
+            float takeX=inner-actionWidth;
+            float offset=wrap?row+py*.10f:0;
+            return new Header(titleWidth,titleWidth+gap,count,weightX,weight,takeX,takeWidth,stackX,stackWidth,offset,row+offset);
+        }
+
+        internal static float MainWidth(InventoryWindowLayout layout) => layout.GridWidth+2*layout.Padding;
+
+        // Leave the scroll track inside the right padding, outside the actual
+        // eight-column grid and beyond the viewport's right clipping edge.
+        internal readonly struct GridArea
+        {
+            internal readonly float Left, Width, TrackLeft, TrackWidth, GridLeft, GridWidth;
+            internal GridArea(float left,float width,float trackLeft,float trackWidth,float gridLeft,float gridWidth)
+            { Left=left; Width=width; TrackLeft=trackLeft; TrackWidth=trackWidth; GridLeft=gridLeft; GridWidth=gridWidth; }
+        }
+        internal static GridArea ArrangeGrid(float left,float width,float padding)
+        {
+            float gridWidth=width-2*padding;
+            return new GridArea(left+padding*.5f,gridWidth+padding*.75f,
+                left+width-padding*.70f,padding*.60f,left+padding,gridWidth);
+        }
     }
 }

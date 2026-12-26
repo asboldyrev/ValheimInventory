@@ -176,7 +176,7 @@ namespace ValheimInventory
             var player = Player.m_localPlayer;
             if (player == null || player.IsDead() || Count == 0 || ModCore.SettingsOpen)
             { display.Hide(); return; }
-            bool visible = InventoryGui.IsVisible();
+            bool visible = InventoryGui.IsVisible() || (inventoryHost != null && inventoryHost.gameObject.activeInHierarchy);
             if (Time.realtimeSinceStartup < nextDisplay && lastInventoryVisible == visible && lastCount == Count && ReferenceEquals(lastHost, inventoryHost)) return;
             nextDisplay = Time.realtimeSinceStartup + .10f;
             lastInventoryVisible = visible; lastCount = Count; lastHost = inventoryHost;
