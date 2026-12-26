@@ -8,6 +8,12 @@ namespace ValheimInventory
     // Unity adapters measure actual native widget bounds before applying it.
     internal static class QuickSlotLayout
     {
+        // Native HUDs may show the current count or current/maximum. Keep
+        // single stackable items visible (1), and never invent a quantity
+        // for an empty slot or a non-stackable tool.
+        internal static string StackLabel(int current,int maximum,bool includeMaximum)
+            => current<=0 || maximum<=1 ? "" : includeMaximum?current+"/"+maximum:current.ToString();
+
         internal static float RowWidth(int count,float size,float step)
             => count <= 0 ? 0f : size+(count-1)*step;
         internal static float PanelWidth(int count,float size,float step,float padding)

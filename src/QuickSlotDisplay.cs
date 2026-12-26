@@ -19,21 +19,33 @@ namespace ValheimInventory
         {
             internal Image Background, Icon;
             internal TextMeshProUGUI Key, Stack, Label;
+            internal Image DurabilityTrack, DurabilityFill;
         }
         private sealed class Strip
         {
             internal RectTransform Root;
             internal TextMeshProUGUI Hint;
             internal Image Panel, Skin;
+            internal NativeHudSkin HudSkin;
             internal readonly List<Cell> Cells = new List<Cell>();
             internal float Size, Step, RowStep;
             internal bool Integrated;
             internal void Remove()
             {
                 if (Root != null) { Root.gameObject.SetActive(false); UnityEngine.Object.Destroy(Root.gameObject); }
-                Root = null; Hint = null; Panel = null; Skin = null; Cells.Clear();
+                Root = null; Hint = null; Panel = null; Skin = null; HudSkin=null; Cells.Clear();
             }
         }
+        // Read appearance from the running game's existing hotbar. No copied
+        // asset files, cloned HotkeyBar behaviours, or changes to its controls.
+        private sealed class NativeHudSkin
+        {
+            internal RectTransform Reference;
+            internal Image Background, Icon, DurabilityTrack, DurabilityFill;
+            internal TMP_Text Key, Amount;
+        }
+        private NativeHudSkin nativeHudSkin;
+        private bool amountWithMaximum=true;
         private readonly QuickSlots owner;
         private readonly Strip hud = new Strip(), inventory = new Strip();
         internal QuickSlotDisplay(QuickSlots owner) { this.owner = owner; }
@@ -46,6 +58,98 @@ namespace ValheimInventory
             if (nested is Component comp) return comp.transform as RectTransform;
             return null;
         }
+        private static T NativePart<T>(RectTransform reference, object element, string[] fields, params string[] names) where T:Component
+        {
+            if(reference==null) return null;
+            foreach(string field in fields)
+            {
+                object value=EquipmentPreview.Read(element,field);
+                var part=value as T ?? EquipmentPreview.TransformOf(value)?.GetComponent<T>();
+                if(part!=null && (part.transform==reference || part.transform.IsChildOf(reference))) return part;
+            }
+            foreach(var part in reference.GetComponentsInChildren<T>(true))
+                if(names.Any(name=>string.Equals(name,part.name,StringComparison.OrdinalIgnoreCase))) return part;
+            return null;
+        }
+
+        private NativeHudSkin ReadHudSkin(HotkeyBar bar)
+        {
+            var prefab=Rect(EquipmentPreview.Read(bar,"m_elementPrefab"));
+            var elements=EquipmentPreview.Read(bar,"m_elements") as IList;
+            object element=null;
+            RectTransform reference=null;
+            if(elements!=null)
+            {
+                foreach(var e in elements)
+                {
+                    if(reference==null && Rect(e)!=null) { reference=Rect(e); element=e; }
+                    var amount=NativePart<TMP_Text>(Rect(e),e,new[]{"m_amount","m_stack"},"amount","stack","stacksize","count");
+                    if(amount!=null && !string.IsNullOrEmpty(amount.text))
+                    {
+                        string[] parts=amount.text.Split('/');
+                        if(int.TryParse(parts[0],out _) && (parts.Length==1 || parts.Length==2 && int.TryParse(parts[1],out _)))
+                            amountWithMaximum=parts.Length==2;
+                    }
+                }
+            }
+            if(reference==null) reference=prefab;
+            if(reference==null) { nativeHudSkin=null; return null; }
+            if(nativeHudSkin!=null && nativeHudSkin.Reference==reference) return nativeHudSkin;
+            var background=NativePart<Image>(prefab,null,new string[0],"bkg","bg","background","slotbackground") ??
+                prefab?.GetComponent<Image>() ??
+                NativePart<Image>(reference,element,new[]{"m_bkg","m_background"},"bkg","bg","background","slotbackground") ??
+                reference.GetComponent<Image>();
+            var icon=NativePart<Image>(reference,element,new[]{"m_icon"},"icon","item");
+            var key=NativePart<TMP_Text>(reference,element,new[]{"m_binding","m_key","m_keyText"},"binding","key","keytext","hotkey");
+            var stack=NativePart<TMP_Text>(reference,element,new[]{"m_amount","m_stack"},"amount","stack","stacksize","count");
+            // Optional durability appearance, also taken from the live slot.
+            var durability=EquipmentPreview.TransformOf(EquipmentPreview.Read(element,"m_durability")) as RectTransform;
+            if(durability==null)
+                durability=reference.GetComponentsInChildren<RectTransform>(true).FirstOrDefault(r=>string.Equals(r.name,"durability",StringComparison.OrdinalIgnoreCase));
+            Image track=durability?.GetComponent<Image>();
+            if(track==null) track=NativePart<Image>(durability,null,new string[0],"bkg","background","bg");
+            var fill=NativePart<Image>(durability,null,new string[0],"bar","fill");
+            nativeHudSkin=new NativeHudSkin { Reference=reference,Background=background,Icon=icon,Key=key,Amount=stack,
+                DurabilityTrack=track,DurabilityFill=fill };
+            return nativeHudSkin;
+        }
+
+        private static void CopyImage(Image target,Image source)
+        {
+            if(target==null || source==null) return;
+            target.sprite=source.overrideSprite!=null?source.overrideSprite:source.sprite;
+            target.type=source.type; target.color=source.color; target.material=source.material;
+            target.preserveAspect=source.preserveAspect;
+        }
+
+        private bool NativeRect(RectTransform target,RectTransform reference,RectTransform source,float size)
+        {
+            if(source==null || reference==null || reference.rect.width<1 || reference.rect.height<1) return false;
+            source.GetWorldCorners(corners);
+            var min=reference.InverseTransformPoint(corners[0]); var max=reference.InverseTransformPoint(corners[2]);
+            float l=Mathf.Clamp01((min.x-reference.rect.xMin)/reference.rect.width);
+            float r=Mathf.Clamp01((max.x-reference.rect.xMin)/reference.rect.width);
+            float t=Mathf.Clamp01((reference.rect.yMax-max.y)/reference.rect.height);
+            float b=Mathf.Clamp01((reference.rect.yMax-min.y)/reference.rect.height);
+            if(r-l<.03f || b-t<.02f) return false;
+            Place(target,l*size,-t*size,(r-l)*size,(b-t)*size);
+            return true;
+        }
+
+        private void NativeText(TextMeshProUGUI target,TMP_Text source,RectTransform reference,float size)
+        {
+            if(source==null) return;
+            if(source.font!=null) target.font=source.font;
+            if(source.fontSharedMaterial!=null) target.fontSharedMaterial=source.fontSharedMaterial;
+            target.fontStyle=source.fontStyle; target.color=source.color.a>.05f?source.color:Color.white;
+            target.alignment=source.alignment;
+            float referenceHeight=Mathf.Max(1,reference.rect.height);
+            float scaled=Mathf.Clamp(source.fontSize/referenceHeight*size,9f,Mathf.Max(9f,size*.36f));
+            target.fontSize=scaled; target.enableAutoSizing=true;
+            target.fontSizeMin=Mathf.Min(9f,scaled); target.fontSizeMax=scaled;
+            NativeRect(target.rectTransform,reference,source.rectTransform,size);
+        }
+
         private static Image InventorySkin(InventoryGui gui)
         {
             var value=EquipmentPreview.Read(gui,"m_player");
@@ -105,12 +209,12 @@ namespace ValheimInventory
             rect.anchoredPosition = new Vector2(x,y);
             rect.sizeDelta = new Vector2(width,height);
         }
-        private void Ensure(Strip strip, RectTransform parent, float size, float step, TMP_Text template, bool interactive, Image skin = null, bool integrated = false, float rowStep = 0)
+        private void Ensure(Strip strip, RectTransform parent, float size, float step, TMP_Text template, bool interactive, Image skin = null, bool integrated = false, float rowStep = 0, NativeHudSkin hudSkin = null)
         {
-            if (strip.Root != null && strip.Root.parent == parent && strip.Cells.Count == owner.Count && strip.Skin==skin && strip.Integrated==integrated && (!integrated || Mathf.Abs(strip.Root.rect.width-parent.rect.width)<.1f) &&
+            if (strip.Root != null && strip.Root.parent == parent && strip.Cells.Count == owner.Count && strip.Skin==skin && strip.HudSkin==hudSkin && strip.Integrated==integrated && (!integrated || Mathf.Abs(strip.Root.rect.width-parent.rect.width)<.1f) &&
                 Mathf.Abs(strip.Size-size)<.1f && Mathf.Abs(strip.Step-step)<.1f && Mathf.Abs(strip.RowStep-rowStep)<.1f) return;
             strip.Remove();
-            strip.Size = size; strip.Step = step; strip.RowStep=rowStep; strip.Skin=skin; strip.Integrated=integrated;
+            strip.Size = size; strip.Step = step; strip.RowStep=rowStep; strip.Skin=skin; strip.HudSkin=hudSkin; strip.Integrated=integrated;
             strip.Root = RectObject(interactive ? "ValheimInventory.QuickSlots.Inventory" : "ValheimInventory.QuickSlots.Hud",parent);
             float padding=interactive && !integrated ? Mathf.Max(8f,size*.12f) : 0f;
             float width=interactive && !integrated ? QuickSlotLayout.PanelWidth(owner.Count,size,step,padding) :
@@ -146,24 +250,64 @@ namespace ValheimInventory
                 int col=integrated?i%InventoryWindowLayout.QuickColumns:i;
                 int row=integrated?i/InventoryWindowLayout.QuickColumns:0;
                 Place(bg.rectTransform,padding+col*step,-padding-row*rowStep,size,size);
-                var border=bg.gameObject.AddComponent<Outline>();
-                border.effectColor=interactive ? new Color(.73f,.57f,.34f,.38f) : new Color(.78f,.82f,.83f,.20f);
-                border.effectDistance=new Vector2(1f,-1f);
+                if(!interactive && hudSkin?.Background!=null)
+                    CopyImage(bg,hudSkin.Background);
+                else
+                {
+                    var border=bg.gameObject.AddComponent<Outline>();
+                    border.effectColor=interactive ? new Color(.73f,.57f,.34f,.38f) : new Color(.78f,.82f,.83f,.20f);
+                    border.effectDistance=new Vector2(1f,-1f);
+                }
                 var icon=ImageObject("Item",bg.transform,Color.white,false);
                 icon.preserveAspect=true;
                 float inset=size*.13f;
                 Place(icon.rectTransform,inset,-inset,size-2f*inset,size-2f*inset);
+                // A larger fallback icon and native HUD geometry where available.
+                if(!interactive)
+                {
+                    Place(icon.rectTransform,size*.05f,-size*.05f,size*.90f,size*.90f);
+                    if(hudSkin?.Icon!=null)
+                        NativeRect(icon.rectTransform,hudSkin.Reference,hudSkin.Icon.rectTransform,size);
+                }
+                Image durabilityTrack=null,durabilityFill=null;
+                if(!interactive)
+                {
+                    durabilityTrack=ImageObject("Durability",bg.transform,new Color(0,0,0,.60f),false);
+                    Place(durabilityTrack.rectTransform,size*.09f,-size*.90f,size*.82f,size*.055f);
+                    if(hudSkin?.DurabilityTrack!=null)
+                    {
+                        CopyImage(durabilityTrack,hudSkin.DurabilityTrack);
+                        NativeRect(durabilityTrack.rectTransform,hudSkin.Reference,hudSkin.DurabilityTrack.rectTransform,size);
+                    }
+                    durabilityFill=ImageObject("Fill",durabilityTrack.transform,Color.white,false);
+                    if(hudSkin?.DurabilityFill!=null) CopyImage(durabilityFill,hudSkin.DurabilityFill);
+                    if(durabilityFill.color.a<.05f) durabilityFill.color=Color.white;
+                }
                 var key=TextObject("Key",bg.transform,template,Mathf.Max(11f,size*.24f),TextAlignmentOptions.TopLeft);
                 key.fontStyle=FontStyles.Bold; key.color=new Color(.96f,.96f,.91f,1);
                 key.enableAutoSizing=true; key.fontSizeMin=9f; key.fontSizeMax=Mathf.Max(11f,size*.24f);
                 Place(key.rectTransform,4,-1,size-8,Mathf.Max(16f,size*.29f));
                 var stack=TextObject("Stack",bg.transform,template,Mathf.Max(10f,size*.22f),TextAlignmentOptions.BottomRight);
                 stack.fontStyle=FontStyles.Bold; stack.color=new Color(.99f,.98f,.95f,1);
-                float footer=Mathf.Max(15f,size*.25f);
-                Place(stack.rectTransform,4,-size+footer+2,size-8,footer);
+                float footer=Mathf.Max(15f,size*.27f);
+                Place(stack.rectTransform,2,-size+footer+2,size-4,footer);
+                stack.enableAutoSizing=true; stack.fontSizeMin=9f; stack.fontSizeMax=Mathf.Max(10f,size*.24f);
+                if(!interactive && hudSkin!=null)
+                {
+                    NativeText(key,hudSkin.Key,hudSkin.Reference,size);
+                    NativeText(stack,hudSkin.Amount,hudSkin.Reference,size);
+                    // Shortcuts have arbitrary keys, not just 1–8.
+                    // Give their labels enough width without moving the strip.
+                    if(key.rectTransform.rect.width<size*.75f)
+                        Place(key.rectTransform,2,-1,size-4,Mathf.Max(16f,size*.29f));
+                    if(stack.rectTransform.rect.width<size*.60f)
+                        Place(stack.rectTransform,2,-size+footer+2,size-4,footer);
+                }
+                if(interactive) Place(stack.rectTransform,size*.30f,-size+footer+2,size*.68f,footer);
                 var label=TextObject("Cell",bg.transform,template,Mathf.Max(10f,size*.18f),TextAlignmentOptions.BottomLeft);
                 label.color=new Color(.93f,.81f,.59f,1);
-                Place(label.rectTransform,4,-size+footer+2,size*.5f,footer);
+                Place(label.rectTransform,3,-size+footer+2,interactive?size*.27f:size*.5f,footer);
+                if(interactive) { label.enableAutoSizing=true; label.fontSizeMin=8f; label.fontSizeMax=Mathf.Max(10f,size*.18f); }
                 if (interactive)
                 {
                     var trigger=bg.gameObject.AddComponent<EventTrigger>();
@@ -179,7 +323,9 @@ namespace ValheimInventory
                     drop.callback.AddListener(e=>owner.BindSelected(slot));
                     trigger.triggers.Add(click); trigger.triggers.Add(drop);
                 }
-                strip.Cells.Add(new Cell { Background=bg,Icon=icon,Key=key,Stack=stack,Label=label });
+                stack.rectTransform.SetAsLastSibling();
+                strip.Cells.Add(new Cell { Background=bg,Icon=icon,Key=key,Stack=stack,Label=label,
+                    DurabilityTrack=durabilityTrack,DurabilityFill=durabilityFill });
             }
             if (interactive)
             {
@@ -198,13 +344,28 @@ namespace ValheimInventory
                 cell.Key.text=owner.KeyLabel(i);
                 cell.Icon.sprite=item?.GetIcon();
                 cell.Icon.enabled=cell.Icon.sprite!=null;
-                cell.Stack.text=item!=null && item.m_shared!=null && item.m_shared.m_maxStackSize>1 ? item.m_stack.ToString() : "";
+                int maximum=item?.m_shared?.m_maxStackSize??0;
+                cell.Stack.text=item!=null?QuickSlotLayout.StackLabel(item.m_stack,maximum,interactive||amountWithMaximum):"";
+                cell.Stack.enabled=!string.IsNullOrEmpty(cell.Stack.text);
+                if(cell.DurabilityTrack!=null)
+                {
+                    bool durable=item!=null && item.m_shared!=null && item.m_shared.m_useDurability;
+                    cell.DurabilityTrack.gameObject.SetActive(durable);
+                    if(durable)
+                    {
+                        float fraction=Mathf.Clamp01(item.GetDurabilityPercentage());
+                        Place(cell.DurabilityFill.rectTransform,0,0,cell.DurabilityTrack.rectTransform.rect.width*fraction,
+                            cell.DurabilityTrack.rectTransform.rect.height);
+                    }
+                }
                 cell.Label.text=interactive ? owner.CellLabel(i,inv) : (!owner.HasBinding(i) ? "—" : "");
                 if (strip.Integrated)
                     cell.Background.color = Color.white;
                 else if (interactive)
                     cell.Background.color=item!=null ? new Color(.13f,.10f,.07f,.67f) :
                         owner.HasBinding(i) ? new Color(.10f,.08f,.06f,.55f) : new Color(.09f,.07f,.05f,.43f);
+                else if(strip.HudSkin?.Background!=null)
+                    cell.Background.color=strip.HudSkin.Background.color;
                 else
                     cell.Background.color=item!=null ? new Color(.055f,.075f,.085f,.62f) :
                         owner.HasBinding(i) ? new Color(.055f,.075f,.085f,.50f) : new Color(.055f,.075f,.085f,.37f);
@@ -335,11 +496,12 @@ namespace ValheimInventory
                 }
                 if (owner.HudPosition==QuickSlotHudPosition.Bottom) anchor="bottom unavailable; "+anchor;
             }
-            Ensure(hud,parent,size,step,barRect.GetComponentInChildren<TMP_Text>(true),false);
+            var skin=ReadHudSkin(bar);
+            Ensure(hud,parent,size,step,skin?.Key??barRect.GetComponentInChildren<TMP_Text>(true),false,hudSkin:skin);
             hud.Root.pivot=new Vector2(0,1);
             hud.Root.localPosition=new Vector3(x,y,0);
             hud.Root.gameObject.SetActive(true);
-            owner.ReportLayout(anchor);
+            owner.ReportLayout(anchor+"; native HUD background="+(skin?.Background!=null)+", key="+(skin?.Key!=null)+", amount="+(skin?.Amount!=null));
             Update(hud,inv,false);
         }
         private void TickInventory(Inventory inv, RectTransform host)

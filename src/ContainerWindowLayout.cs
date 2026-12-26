@@ -55,6 +55,21 @@ namespace ValheimInventory
             return new Header(titleWidth,titleWidth+gap,count,weightX,weight,takeX,takeWidth,stackX,stackWidth,offset,row+offset);
         }
 
+        // Keep the native body budget even when actions wrap. Four rows
+        // should fit entirely when the available canvas permits it; larger
+        // containers still keep their native vertical scroll.
+        internal static float NaturalHeight(float nativeHeight,Header header,float verticalPadding,float pitch,
+            float cellHeight,int rows,float nativeContentHeight)
+        {
+            int visible=Math.Max(1,Math.Min(4,rows));
+            float body=(visible-1)*pitch+cellHeight+pitch*.12f;
+            // Small/normal containers also need any native content padding;
+            // never use the scrolled content's position to derive this height.
+            if(rows>0 && rows<=4 && nativeContentHeight>0 && !float.IsInfinity(nativeContentHeight))
+                body=Math.Max(body,Math.Min(nativeContentHeight+pitch*.04f,body+pitch));
+            return Math.Max(nativeHeight+header.ActionOffset,header.Height+2*verticalPadding+pitch*.12f+body);
+        }
+
         internal static float MainWidth(InventoryWindowLayout layout) => layout.GridWidth+2*layout.Padding;
 
         // Leave the scroll track inside the right padding, outside the actual

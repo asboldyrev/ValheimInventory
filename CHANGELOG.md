@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.20 — experimental
+- Read native hotbar sprites, icon and label styling from the running game for the virtual gameplay HUD; retain a lightweight visual fallback when native parts are unavailable. Display live stack amounts (including one remaining stackable item) and durability.
+- Show current/maximum stack amounts in inventory shortcuts without changing their binding coordinates.
+- Keep existing Top/Bottom HUD positions, dimensions and placement logic unchanged while placement alternatives are evaluated.
+- Expand the container height when action buttons wrap and make room for four complete rows and native content padding when the available canvas permits it. Large containers retain the native scroll viewport and full-size cells.
+- Add quantity and height regression tests. No changes to inventory data, storage, item use or transfer logic.
+
 ## 0.1.19 — experimental
 - Dock the container at the width of the regular player grid, excluding equipment and virtual slots.
 - Keep the action buttons on the header row when their full widths fit; otherwise move them to their own right-aligned row. Reserve space for the title, count and current weight.

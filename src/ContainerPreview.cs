@@ -133,7 +133,7 @@ namespace ValheimInventory
         private bool placed;
         private ScrollRect.ScrollbarVisibility originalScrollbarVisibility;
         private RectTransform content;
-        private float originalContentX, appliedContentX;
+        private float originalContentX, appliedContentX, originalContentHeight;
         private bool contentShifted;
         private static readonly Vector2 TopLeft=new Vector2(0,1);
 
@@ -245,6 +245,7 @@ namespace ValheimInventory
                     scroll.verticalScrollbarVisibility=ScrollRect.ScrollbarVisibility.AutoHide;
                 content=scroll.content;
                 originalContentX=content.anchoredPosition.x;
+                originalContentHeight=content.rect.height;
             }
         }
 
@@ -362,7 +363,16 @@ namespace ValheimInventory
                 takeRect!=null,stackRect!=null);
             // The dock is based on the ordinary grid, not the equipment or
             // quick-slot sidebar. Native background bounds remain stable.
-            var dock=ContainerWindowLayout.Below(bag.xMin,bag.yMin,dockWidth,native.height,space.rect.yMin,46f,
+            // A wrapped header must not steal space from the original grid.
+            // Use the native cell size and a fixed content height, not the
+            // position of the currently scrolled first/last rows.
+            float cellHeight=py*.90f, nativeContentHeight=0;
+            if(Bounds(EquipmentPreview.Rect(elements[0]),space,out var cellBounds)) cellHeight=cellBounds.height;
+            if(content!=null && originalContentHeight>0)
+                nativeContentHeight=Mathf.Abs(space.InverseTransformVector(content.TransformVector(new Vector3(0,originalContentHeight,0))).y);
+            float naturalHeight=ContainerWindowLayout.NaturalHeight(native.height,header,padY,py,cellHeight,
+                inv!=null?inv.GetHeight():1,nativeContentHeight);
+            var dock=ContainerWindowLayout.Below(bag.xMin,bag.yMin,dockWidth,naturalHeight,space.rect.yMin,46f,
                 header.Height+2*padY+py*.80f);
             var delta=new Vector3(dock.Left-native.xMin,dock.Top-native.yMax,0);
             if(delta.sqrMagnitude>.0025f) root.position+=space.TransformVector(delta);
@@ -417,7 +427,7 @@ namespace ValheimInventory
             current=null; root=null; background=null; frame=null; nativeName=null; nativeWeight=null;
             takeState=null; stackState=null; takeRect=null; stackRect=null;
             scroll=null; scrollArea=null; viewport=null; scrollbar=null;
-            areaState=null; viewportState=null; scrollbarState=null; content=null; contentShifted=false; placed=false;
+            areaState=null; viewportState=null; scrollbarState=null; content=null; originalContentHeight=0; contentShifted=false; placed=false;
         }
     }
 }

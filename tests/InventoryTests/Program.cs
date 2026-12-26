@@ -256,6 +256,10 @@ for (int count=1;count<=8;count++)
         "Scale row to fit available HUD width");
 }
 Check(QuickSlotLayout.FitScale(80f,100f)==1f && QuickSlotLayout.FitScale(80f,-10f)==0f,"Never enlarge or choose negative fit scale");
+Check(QuickSlotLayout.StackLabel(1,10,true)=="1/10","Single remaining potion count visible");
+Check(QuickSlotLayout.StackLabel(7,10,false)=="7","Native current-only amount");
+Check(QuickSlotLayout.StackLabel(100,100,true)=="100/100","Full stack amount");
+Check(QuickSlotLayout.StackLabel(0,10,true)=="" && QuickSlotLayout.StackLabel(1,1,true)=="","No amount for empty cell or nonstackable tool");
 Console.WriteLine("Quick-slot visual layout tests passed.");
 
 
@@ -329,6 +333,18 @@ var shortHeader=ContainerWindowLayout.ArrangeHeader(790,100,100,100,60,true,true
 var longHeader=ContainerWindowLayout.ArrangeHeader(790,100,100,350,60,true,true);
 Check(!shortHeader.TwoRows && longHeader.TwoRows,"Long header adapts instead of shrinking buttons");
 Console.WriteLine("Container header and scroll gutter tests passed.");
+
+float shortHeight=ContainerWindowLayout.NaturalHeight(510,shortHeader,14,100,90,4,410);
+float longHeight=ContainerWindowLayout.NaturalHeight(510,longHeader,14,100,90,4,410);
+Check(longHeight>=shortHeight+longHeader.ActionOffset-.001f,"Wrapped buttons do not consume native viewport height");
+Check(longHeight-longHeader.Height-28-12>=410,"Four complete rows including native content padding fit without scroll");
+var fullFour=ContainerWindowLayout.Below(40,900,818,longHeight,0,46,100);
+Check(fullFour.Height==longHeight && fullFour.ViewportReduction==0,"Four-row container grows when canvas has room");
+var clippedFour=ContainerWindowLayout.Below(40,410,818,longHeight,0,46,100);
+Check(clippedFour.Height==364 && clippedFour.ViewportReduction>0,"Only limited canvas leaves overflow");
+float large=ContainerWindowLayout.NaturalHeight(510,longHeader,14,100,90,12,1200);
+Check(large<700 && large>=510+longHeader.ActionOffset,"Large wardrobe does not grow to all twelve rows");
+Console.WriteLine("Container height tests passed.");
 
 sealed class MockGrid { }
 sealed class MockItem { }
