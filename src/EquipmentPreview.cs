@@ -44,7 +44,7 @@ namespace ValheimInventory
         private Button fold;
         private Image nativeBackground;
         private Color originalBackground;
-        private Vector2 pitch, originalLocal;
+        private Vector2 pitch;
         private int width, rows, regular;
         private object activeGrid;
         private string revision;
@@ -264,7 +264,7 @@ namespace ValheimInventory
                         Vector2.Distance(r.anchoredPosition,origin+new Vector2(i%w*step.x,-(i/w)*step.y))>3f) return;
                 }
                 activeGrid=grid; first=a; parent=p; width=w; rows=h; pitch=step;
-                regular=new SlotLayout(w,h).RegularCapacity; originalLocal=a.localPosition;
+                regular=new SlotLayout(w,h).RegularCapacity;
                 revision=ModCore.Revision;
                 for (int i=0;i<elements.Count;i++)
                 {
@@ -302,6 +302,9 @@ namespace ValheimInventory
             var geometry=new InventoryWindowLayout(w,h,step.x,step.y,a.rect.width,a.rect.height,collapsed,quickCount);
             // Start from the original ordinary grid. Only move down when the new
             // header would otherwise extend above the root canvas.
+            var local=a.localPosition;
+            var appliedOffset=a.anchoredPosition-cells[0].Original;
+            var originalLocal=new Vector2(local.x-appliedOffset.x,local.y-appliedOffset.y);
             float left=originalLocal.x+a.rect.xMin-geometry.Padding;
             float top=originalLocal.y+a.rect.yMax+geometry.HeaderHeight+geometry.Padding;
             float shift=0;
