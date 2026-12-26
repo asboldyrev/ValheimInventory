@@ -8,7 +8,8 @@ namespace ValheimInventory
     // Restrict synchronous ground pickup and recognized ordinary container UI transfers.
     // Includes ordinary-container Take All. Never change dimensions or the item list.
     // New-item crafting has a conservative preflight; upgrades only prefer safe placement.
-    // Never restrict upgrade capacity checks, save/load or grave recovery.
+    // Grave recovery prefers ordinary cells but never restricts native capacity.
+    // Never intercept save/load or alter the underlying inventory dimensions.
     internal sealed class PickupReservation : IDisposable
     {
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -17,6 +18,8 @@ namespace ValheimInventory
         [ThreadStatic] private static int depth;
         [ThreadStatic] private static int chestDepth;
         [ThreadStatic] private static int craftDepth;
+        [ThreadStatic] private static int graveDepth;
+        private enum TransferScope { None, Chest, Grave }
         [ThreadStatic] private static UpgradeContext upgradeContext;
         private sealed class UpgradeContext
         {
@@ -87,6 +90,7 @@ namespace ValheimInventory
                 InstallChest();
                 InstallTakeAll();
                 InstallCraft();
+                InstallGrave();
             }
             catch (Exception e) { warn("Pickup reservation installation failed: " + e); Dispose(); }
         }
@@ -104,7 +108,7 @@ namespace ValheimInventory
                 callbacks.Count(m => m.Name == "OnReleasedItem") != 1)
             { warn("Chest reservation unavailable: unknown UI callback signatures."); return; }
             foreach (var callback in callbacks)
-                Patch(callback, prefix: nameof(EnterChest), finalizer: nameof(ExitChest));
+                Patch(callback, prefix: nameof(EnterChest), finalizer: nameof(ExitTransfer));
             log("Chest reservation installed: " + string.Join(" | ", callbacks.Select(m => m.ToString())));
         }
 
@@ -113,8 +117,26 @@ namespace ValheimInventory
             var method = Exact(typeof(InventoryGui), "OnTakeAll", typeof(void));
             if (method == null)
             { warn("Take All reservation unavailable: unknown OnTakeAll signature."); return; }
-            Patch(method, prefix: nameof(EnterTakeAll), finalizer: nameof(ExitChest));
+            Patch(method, prefix: nameof(EnterTakeAll), finalizer: nameof(ExitTransfer));
             log("Take All reservation installed: " + method);
+        }
+
+        private void InstallGrave()
+        {
+            // The initial interaction can request a network response; scoping
+            // only InventoryGui.OnTakeAll would miss the later transaction.
+            // Neither callback is replaced. Unrecognized signatures stay native.
+            try
+            {
+                var take = Exact(typeof(Container), "TakeAll", typeof(bool), typeof(Humanoid));
+                var response = Exact(typeof(Container), "RPC_TakeAllResponse", typeof(void), typeof(long), typeof(bool));
+                if (take != null) Patch(take, prefix: nameof(EnterGraveTakeAll), finalizer: nameof(ExitTransfer));
+                else warn("Grave reservation: unknown Container.TakeAll signature; native behavior preserved.");
+                if (response != null) Patch(response, prefix: nameof(EnterGraveResponse), finalizer: nameof(ExitTransfer));
+                else warn("Grave reservation: unknown RPC_TakeAllResponse signature; native behavior preserved.");
+                log($"Grave reservation installed: TakeAll={take != null}, RPC response={response != null}; UI transfers use the existing callbacks.");
+            }
+            catch (Exception e) { warn("Grave reservation hook unavailable: " + e); }
         }
 
         private void InstallCraft()
@@ -255,22 +277,72 @@ namespace ValheimInventory
             upgradeContext = __state.PreviousUpgrade;
         }
 
-        private static void EnterTakeAll(InventoryGui __instance, out bool __state)
+        private static bool IsGrave(Container container)
+            => container != null && container.GetComponentInParent<TombStone>() != null;
+
+        private static void BeginTransfer(PickupReservation owner, bool grave, string origin, out TransferScope state)
         {
-            __state = false;
+            state = TransferScope.None;
+            if (grave)
+            {
+                if (graveDepth == 0) owner.log("Grave reservation: " + origin + "; native capacity preserved.");
+                graveDepth++;
+                state = TransferScope.Grave;
+            }
+            else
+            {
+                if (!owner.loggedChestScope)
+                {
+                    owner.loggedChestScope = true;
+                    owner.log("Chest reservation: ordinary container UI transfer scope active.");
+                }
+                chestDepth++;
+                state = TransferScope.Chest;
+            }
+        }
+
+        private static void EnterGrave(Container container, Player player, string origin, out TransferScope state)
+        {
+            state = TransferScope.None;
+            var owner = current;
+            if (owner == null || !owner.plugin.ReservationEnabled || player == null ||
+                !ReferenceEquals(player, Player.m_localPlayer)) return;
+            try
+            {
+                if (!IsGrave(container)) return;
+                var source = container.GetInventory();
+                var personal = player.GetInventory();
+                if (source == null || personal == null || ReferenceEquals(source, personal)) return;
+                BeginTransfer(owner, true, origin, out state);
+            }
+            catch (Exception e) { owner.warn("Grave reservation context unavailable; native transfer preserved: " + e); }
+        }
+
+        private static void EnterGraveTakeAll(Container __instance, Humanoid __0, out TransferScope __state)
+            => EnterGrave(__instance, __0 as Player, "world Take All", out __state);
+
+        private static void EnterGraveResponse(Container __instance, bool __1, out TransferScope __state)
+        {
+            __state = TransferScope.None;
+            if (__1) EnterGrave(__instance, Player.m_localPlayer, "granted Take All response", out __state);
+        }
+
+        private static void EnterTakeAll(InventoryGui __instance, out TransferScope __state)
+        {
+            __state = TransferScope.None;
             var owner = current;
             var player = Player.m_localPlayer;
             if (owner == null || !owner.plugin.ReservationEnabled || player == null) return;
             try
             {
                 var container = EquipmentPreview.Read(__instance, "m_currentContainer") as Container;
-                if (container == null || container.GetComponent<TombStone>() != null) return;
+                if (container == null) return;
                 var source = container.GetInventory();
                 var personal = player.GetInventory();
                 if (source == null || personal == null || ReferenceEquals(source, personal)) return;
-                chestDepth++;
-                __state = true;
-                owner.log("Take All reservation: ordinary container scope active.");
+                bool grave = IsGrave(container);
+                if (!grave) owner.log("Take All reservation: ordinary container scope active.");
+                BeginTransfer(owner, grave, "inventory Take All", out __state);
             }
             catch (Exception e)
             {
@@ -278,9 +350,9 @@ namespace ValheimInventory
             }
         }
 
-        private static void EnterChest(InventoryGui __instance, object[] __args, out bool __state)
+        private static void EnterChest(InventoryGui __instance, object[] __args, out TransferScope __state)
         {
-            __state = false;
+            __state = TransferScope.None;
             var owner = current;
             var player = Player.m_localPlayer;
             if (owner == null || !owner.plugin.ReservationEnabled || player == null ||
@@ -288,7 +360,7 @@ namespace ValheimInventory
             try
             {
                 var container = EquipmentPreview.Read(__instance, "m_currentContainer") as Container;
-                if (container == null || container.GetComponent<TombStone>() != null) return;
+                if (container == null) return;
                 var source = container.GetInventory();
                 var target = EquipmentPreview.Read(grid, "m_inventory") as Inventory;
                 var personal = player.GetInventory();
@@ -298,13 +370,7 @@ namespace ValheimInventory
                 bool dragging = visual != null;
                 if (!ReservationPolicy.IsIncomingContainerTransfer(dragging, ReferenceEquals(target, source),
                     ReferenceEquals(target, personal), ReferenceEquals(dragSource, source))) return;
-                if (!owner.loggedChestScope)
-                {
-                    owner.loggedChestScope = true;
-                    owner.log("Chest reservation: ordinary container UI transfer scope active.");
-                }
-                chestDepth++;
-                __state = true;
+                BeginTransfer(owner, IsGrave(container), "individual UI transfer", out __state);
             }
             catch (Exception e)
             {
@@ -312,8 +378,11 @@ namespace ValheimInventory
             }
         }
 
-        private static void ExitChest(bool __state)
-        { if (__state && chestDepth > 0) chestDepth--; }
+        private static void ExitTransfer(TransferScope __state)
+        {
+            if (__state == TransferScope.Grave && graveDepth > 0) graveDepth--;
+            if (__state == TransferScope.Chest && chestDepth > 0) chestDepth--;
+        }
 
         private static void EnterPickup(Humanoid __instance, out bool __state)
         {
@@ -331,7 +400,8 @@ namespace ValheimInventory
             var owner = current;
             var player = Player.m_localPlayer;
             if (owner == null || player == null ||
-                !owner.plugin.ReservationEnabled || (depth == 0 && chestDepth == 0 && (!includeCraft || craftDepth == 0)) ||
+                !owner.plugin.ReservationEnabled || !ReservationPolicy.ScopeActive(depth > 0, chestDepth > 0,
+                    craftDepth > 0, graveDepth > 0, includeCraft) ||
                 !ReferenceEquals(inv, player.GetInventory())) return false;
             return ReadGrid(inv, out occupied, out w, out h);
         }
@@ -360,6 +430,14 @@ namespace ValheimInventory
             if (__result.x < 0 || __result.y < 0 || __result.x >= w || __result.y >= h) return;
             int index = __result.y * w + __result.x;
             if (index < w*h - SlotLayout.EquipmentCount) return;
+            if (graveDepth > 0)
+            {
+                // A tombstone is recovery, not an ordinary loot container.
+                // Keep the native valid reserved slot if no usual cell is free.
+                int target = ReservationPolicy.FindGravePlacement(occupied,w,h,__0,index);
+                if (target != index) __result = new Vector2i(target%w,target/w);
+                return;
+            }
             // Do not change successful ordinary placements, invent a slot when
             // vanilla found none, or affect an overlapping pickup/chest transfer.
             var upgrade = upgradeContext;

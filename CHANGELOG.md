@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13 — experimental
+- Apply unified reservation to grave recovery as a soft ordinary-cell placement preference, never a capacity restriction.
+- Scope incoming tombstone UI transfers and recognized world Take All / granted RPC response to the local player; fail open on unsupported signatures.
+- Preserve native explicit positions, native transfer failures and valid reserved placement when ordinary space is exhausted. No changes to death handling, saves, item counts, access checks or inventory size.
+- Add regression tests for full recovery capacity and nested scope precedence.
+
 ## 0.1.12 — experimental
 - Apply unified reservation to local equipment upgrades, without the new-item craft capacity preflight.
 - Preserve in-place changes and ordinary native placement; for a native reserved-cell placement, prefer the free original ordinary cell, matching worn origin or another ordinary cell.

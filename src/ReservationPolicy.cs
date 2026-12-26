@@ -37,6 +37,20 @@ namespace ValheimInventory
             return FindFree(occupied,width,height,topFirst);
         }
 
+        // Native recovery may need every actual cell. Even inside nested
+        // container/pickup scopes, never substitute a stricter capacity check.
+        internal static bool ScopeActive(bool pickup, bool chest, bool craft, bool grave, bool placement)
+            => grave ? placement : pickup || chest || (craft && placement);
+
+        internal static int FindGravePlacement(bool[] occupied, int width, int height, bool topFirst, int nativeCell)
+        {
+            int capacity = checked(width * height);
+            if (nativeCell < 0 || nativeCell >= capacity || nativeCell < capacity - SlotLayout.EquipmentCount)
+                return nativeCell;
+            int regular = FindFree(occupied,width,height,topFirst);
+            return regular >= 0 ? regular : nativeCell;
+        }
+
         internal static int CountFree(bool[] occupied, int width, int height)
         {
             int end = checked(width * height) - SlotLayout.EquipmentCount;

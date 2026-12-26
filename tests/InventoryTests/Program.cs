@@ -171,6 +171,39 @@ foreach (int rows in new[] {4,6,9})
 }
 Console.WriteLine("Upgrade placement tests passed.");
 
+Check(!ReservationPolicy.ScopeActive(false,false,false,false,true),"No unrelated placement scope");
+Check(ReservationPolicy.ScopeActive(true,false,false,false,false),"Pickup capacity still restricted");
+Check(ReservationPolicy.ScopeActive(false,true,false,false,false),"Chest capacity still restricted");
+Check(!ReservationPolicy.ScopeActive(false,false,true,false,false),"Craft capacity remains native");
+Check(ReservationPolicy.ScopeActive(false,false,true,false,true),"Craft placement remains reserved");
+Check(!ReservationPolicy.ScopeActive(false,false,false,true,false),"Grave capacity remains native");
+Check(!ReservationPolicy.ScopeActive(true,true,true,true,false),"Grave overrides nested strict capacity");
+Check(ReservationPolicy.ScopeActive(false,false,false,true,true),"Grave placement preference active");
+foreach (int rows in new[] {4,6,9})
+{
+    int capacity = rows * 8, first = capacity - SlotLayout.EquipmentCount;
+    var grid = new bool[capacity];
+    Check(ReservationPolicy.FindGravePlacement(grid,8,rows,true,-1)==-1,"Do not override native failure");
+    Check(ReservationPolicy.FindGravePlacement(grid,8,rows,true,capacity)==capacity,"Ignore invalid native position");
+    Check(ReservationPolicy.FindGravePlacement(grid,8,rows,true,10)==10,"Preserve native ordinary position");
+    for (int i=0; i<first; i++) grid[i] = true;
+    grid[first-1] = false;
+    int position = ReservationPolicy.FindGravePlacement(grid,8,rows,false,first);
+    Check(position==first-1,"Prefer last free ordinary cell");
+    grid[position] = true;
+    // Simulate recovery of the rest of a completely filled pre-death bag.
+    // Every actual empty cell remains usable; nothing is blocked by reservation.
+    for (int i=first; i<capacity; i++)
+    {
+        position = ReservationPolicy.FindGravePlacement(grid,8,rows,true,i);
+        Check(position==i && !grid[position],"Preserve native reserved slot when regular cells full");
+        grid[position] = true;
+    }
+    Check(grid.All(v=>v),"Recover up to actual inventory capacity");
+    Check(ReservationPolicy.FindGravePlacement(grid,8,rows,true,-1)==-1,"Full native inventory remains full");
+}
+Console.WriteLine("Grave recovery preference and capacity tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }
