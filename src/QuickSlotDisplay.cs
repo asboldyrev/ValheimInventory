@@ -29,6 +29,7 @@ namespace ValheimInventory
             internal NativeHudSkin HudSkin;
             internal readonly List<Cell> Cells = new List<Cell>();
             internal float Size, Step, RowStep;
+            internal int Columns;
             internal bool Integrated;
             internal void Remove()
             {
@@ -211,18 +212,20 @@ namespace ValheimInventory
         }
         private void Ensure(Strip strip, RectTransform parent, float size, float step, TMP_Text template, bool interactive, Image skin = null, bool integrated = false, float rowStep = 0, NativeHudSkin hudSkin = null)
         {
-            if (strip.Root != null && strip.Root.parent == parent && strip.Cells.Count == owner.Count && strip.Skin==skin && strip.HudSkin==hudSkin && strip.Integrated==integrated && (!integrated || Mathf.Abs(strip.Root.rect.width-parent.rect.width)<.1f) &&
+            int columns=integrated?InventoryWindowLayout.QuickColumns:interactive?owner.Count:QuickSlotLayout.HudColumns(owner.Count,owner.HudRows);
+            columns=Mathf.Max(1,columns);
+            if (strip.Root != null && strip.Root.parent == parent && strip.Cells.Count == owner.Count && strip.Columns==columns && strip.Skin==skin && strip.HudSkin==hudSkin && strip.Integrated==integrated && (!integrated || Mathf.Abs(strip.Root.rect.width-parent.rect.width)<.1f) &&
                 Mathf.Abs(strip.Size-size)<.1f && Mathf.Abs(strip.Step-step)<.1f && Mathf.Abs(strip.RowStep-rowStep)<.1f) return;
             strip.Remove();
-            strip.Size = size; strip.Step = step; strip.RowStep=rowStep; strip.Skin=skin; strip.HudSkin=hudSkin; strip.Integrated=integrated;
+            strip.Size = size; strip.Step = step; strip.RowStep=rowStep; strip.Skin=skin; strip.HudSkin=hudSkin; strip.Integrated=integrated; strip.Columns=columns;
             strip.Root = RectObject(interactive ? "ValheimInventory.QuickSlots.Inventory" : "ValheimInventory.QuickSlots.Hud",parent);
             float padding=interactive && !integrated ? Mathf.Max(8f,size*.12f) : 0f;
             float width=interactive && !integrated ? QuickSlotLayout.PanelWidth(owner.Count,size,step,padding) :
-                QuickSlotLayout.RowWidth(owner.Count,size,step);
+                QuickSlotLayout.RowWidth(Mathf.Min(columns,owner.Count),size,step);
             if (integrated) width=parent.rect.width;
-            int rowCount=integrated?(owner.Count+InventoryWindowLayout.QuickColumns-1)/InventoryWindowLayout.QuickColumns:1;
-            float tilesHeight=size+(rowCount-1)*rowStep;
-            float height=integrated?parent.rect.height:interactive?size+padding*2f+32f:size;
+            int rowCount=QuickSlotLayout.RowCount(owner.Count,columns);
+            float tilesHeight=QuickSlotLayout.StripHeight(rowCount,size,rowStep);
+            float height=integrated?parent.rect.height:interactive?size+padding*2f+32f:tilesHeight;
             strip.Root.sizeDelta=new Vector2(width,height);
             if (interactive && !integrated)
             {
@@ -247,8 +250,8 @@ namespace ValheimInventory
                 int slot=i;
                 var bg=ImageObject("QuickSlot."+i,strip.Root,new Color(.08f,.08f,.08f,.66f),interactive);
                 if (integrated) ModCore.UI.Paint(bg.rectTransform,Surface.Card,1,true);
-                int col=integrated?i%InventoryWindowLayout.QuickColumns:i;
-                int row=integrated?i/InventoryWindowLayout.QuickColumns:0;
+                int col=i%columns;
+                int row=i/columns;
                 Place(bg.rectTransform,padding+col*step,-padding-row*rowStep,size,size);
                 if(!interactive && hudSkin?.Background!=null)
                     CopyImage(bg,hudSkin.Background);
@@ -450,6 +453,8 @@ namespace ValheimInventory
             float pitch=Mathf.Abs(parent.InverseTransformVector(barRect.TransformVector(Vector3.right*nativePitch)).x);
             if (pitch<4f || pitch>500f) pitch=nativePitch;
             float size=pitch*.86f,step=pitch*.94f,gap=pitch*.12f;
+            int columns=QuickSlotLayout.HudColumns(owner.Count,owner.HudRows);
+            int rows=QuickSlotLayout.RowCount(owner.Count,columns);
             bool bottom=owner.HudPosition==QuickSlotHudPosition.Bottom;
             float x=0f,y=0f,center=0f;
             string anchor=null;
@@ -462,16 +467,16 @@ namespace ValheimInventory
                     if (x<parent.rect.xMin || x>=parent.rect.xMax) bottom=false;
                     else
                     {
-                        float scale=QuickSlotLayout.FitScale(QuickSlotLayout.RowWidth(owner.Count,size,step),available);
+                        float scale=QuickSlotLayout.FitScale(QuickSlotLayout.RowWidth(columns,size,step),available);
                         if (scale>=.55f) { size*=scale; step*=scale; }
                         else bottom=false;
                     }
                 }
                 if (bottom)
                 {
-                    y=QuickSlotLayout.CenteredTop(center,size);
+                    y=QuickSlotLayout.BottomTop(center,size,step,rows);
                     if (parent.rect.height>pitch*4f)
-                        y=Mathf.Clamp(y,parent.rect.yMin+size+gap,parent.rect.yMax-gap);
+                        y=Mathf.Clamp(y,parent.rect.yMin+QuickSlotLayout.StripHeight(rows,size,step)+gap,parent.rect.yMax-gap);
                 }
             }
             else bottom=false;
@@ -497,11 +502,11 @@ namespace ValheimInventory
                 if (owner.HudPosition==QuickSlotHudPosition.Bottom) anchor="bottom unavailable; "+anchor;
             }
             var skin=ReadHudSkin(bar);
-            Ensure(hud,parent,size,step,skin?.Key??barRect.GetComponentInChildren<TMP_Text>(true),false,hudSkin:skin);
+            Ensure(hud,parent,size,step,skin?.Key??barRect.GetComponentInChildren<TMP_Text>(true),false,rowStep:step,hudSkin:skin);
             hud.Root.pivot=new Vector2(0,1);
             hud.Root.localPosition=new Vector3(x,y,0);
             hud.Root.gameObject.SetActive(true);
-            owner.ReportLayout(anchor+"; native HUD background="+(skin?.Background!=null)+", key="+(skin?.Key!=null)+", amount="+(skin?.Amount!=null));
+            owner.ReportLayout(anchor+"; "+rows+" row(s), "+columns+" column(s); native HUD background="+(skin?.Background!=null)+", key="+(skin?.Key!=null)+", amount="+(skin?.Amount!=null));
             Update(hud,inv,false);
         }
         private void TickInventory(Inventory inv, RectTransform host)

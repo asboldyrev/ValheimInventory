@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.21 — experimental
+- Add an independent one/two-row gameplay HUD setting alongside Top/Bottom position; keep one row as the default for existing configurations.
+- Distribute shortcuts evenly in row-major order (8 = 4+4, 5 = 3+2). Preserve the previous bottom-row alignment by growing upward; top rows grow downward.
+- Fit HUD width using the longest row only. Keep native visual styling, existing HUD placement fallbacks, bindings and integrated inventory layout unchanged.
+- Add layout regression tests for all slot counts and row preferences. Notification/building-menu collision avoidance remains deferred.
+
 ## 0.1.20 — experimental
 - Read native hotbar sprites, icon and label styling from the running game for the virtual gameplay HUD; retain a lightweight visual fallback when native parts are unavailable. Display live stack amounts (including one remaining stackable item) and durability.
 - Show current/maximum stack amounts in inventory shortcuts without changing their binding coordinates.

@@ -260,6 +260,23 @@ Check(QuickSlotLayout.StackLabel(1,10,true)=="1/10","Single remaining potion cou
 Check(QuickSlotLayout.StackLabel(7,10,false)=="7","Native current-only amount");
 Check(QuickSlotLayout.StackLabel(100,100,true)=="100/100","Full stack amount");
 Check(QuickSlotLayout.StackLabel(0,10,true)=="" && QuickSlotLayout.StackLabel(1,1,true)=="","No amount for empty cell or nonstackable tool");
+foreach (int count in Enumerable.Range(0,9))
+foreach (var preference in new[]{QuickSlotHudRows.One,QuickSlotHudRows.Two})
+{
+    int columns=QuickSlotLayout.HudColumns(count,preference), rows=QuickSlotLayout.RowCount(count,columns);
+    int expected=count==0?0:preference==QuickSlotHudRows.Two && count>1?2:1;
+    Check(rows==expected,"HUD row setting independent of active count except zero/one");
+    if (count==0) { Check(columns==0 && QuickSlotLayout.StripHeight(rows,70,75)==0,"Disabled HUD has no geometry"); continue; }
+    Check(columns==(preference==QuickSlotHudRows.Two?(count+1)/2:count),"Balanced columns");
+    float height=QuickSlotLayout.StripHeight(rows,70,75);
+    float top=QuickSlotLayout.BottomTop(-290,70,75,rows);
+    Check(height==70+(rows-1)*75 && top-(rows-1)*75==QuickSlotLayout.CenteredTop(-290,70),
+        "Additional bottom HUD row grows up without moving bottom row");
+    Check(QuickSlotLayout.RowWidth(columns,70,75)<=QuickSlotLayout.RowWidth(count,70,75),"Width fits the longest row only");
+    for(int i=0;i<count;i++) Check(i%columns<columns && i/columns<rows,"Stable left-to-right slot order");
+}
+Check(QuickSlotLayout.HudColumns(8,QuickSlotHudRows.Two)==4,"Maximum slots are 4+4");
+Check(QuickSlotLayout.HudColumns(5,QuickSlotHudRows.Two)==3,"Odd counts are balanced 3+2");
 Console.WriteLine("Quick-slot visual layout tests passed.");
 
 

@@ -17,6 +17,7 @@ namespace ValheimInventory
         private readonly Action<string> log, warn;
         private readonly ConfigEntry<int> count;
         private readonly ConfigEntry<QuickSlotHudPosition> hudPosition;
+        private readonly ConfigEntry<QuickSlotHudRows> hudRows;
         private string lastLayout;
         private readonly ConfigEntry<KeyboardShortcut>[] keys = new ConfigEntry<KeyboardShortcut>[QuickSlotBinding.Maximum];
         private readonly ConfigEntry<string>[] cells = new ConfigEntry<string>[QuickSlotBinding.Maximum];
@@ -29,6 +30,7 @@ namespace ValheimInventory
         private RectTransform lastHost;
         internal int Count => QuickSlotBinding.Count(count.Value);
         internal QuickSlotHudPosition HudPosition => hudPosition.Value;
+        internal QuickSlotHudRows HudRows => hudRows.Value;
         internal QuickSlots(InventoryPlugin plugin, ConfigFile config, ModRegistration registration, Action<string> log, Action<string> warn)
         {
             this.plugin = plugin; this.log = log; this.warn = warn;
@@ -41,6 +43,12 @@ namespace ValheimInventory
                 v => v == QuickSlotHudPosition.Top
                     ? ModCore.Translate("Top (below hotbar)","Сверху (под панелью)","Oben (unter Schnellleiste)")
                     : ModCore.Translate("Bottom (near health)","Снизу (рядом со здоровьем)","Unten (bei Gesundheit)"));
+            hudRows = config.Bind("Quick slots", "HUD rows", QuickSlotHudRows.One, "One or two rows in either HUD position; the inventory layout is unchanged.");
+            section.AddChoice(hudRows, () => ModCore.Translate("HUD rows","Рядов в HUD","HUD-Reihen"),
+                new[] { QuickSlotHudRows.One, QuickSlotHudRows.Two },
+                v => v == QuickSlotHudRows.Two
+                    ? ModCore.Translate("2 rows","2 ряда","2 Reihen")
+                    : ModCore.Translate("1 row","1 ряд","1 Reihe"));
             var defaults = new[] { KeyCode.F6, KeyCode.F7, KeyCode.F8 };
             for (int i = 0; i < keys.Length; i++)
             {
