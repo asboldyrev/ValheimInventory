@@ -45,7 +45,11 @@ namespace ValheimInventory
         private bool reported;
         internal bool Active => cells.Count > SlotLayout.EquipmentCount && panel != null &&
             first != null && first.gameObject.activeInHierarchy;
-        internal RectTransform QuickHost => Active && quickHost != null && quickHost.gameObject.activeInHierarchy ? quickHost : null;
+        // The themed panel lives inside the native animated grid hierarchy.
+        // Its lifetime, rather than the first item's visibility, determines
+        // when it is safe to restore the graphics after closing.
+        internal bool VisualsVisible => panel != null && panel.gameObject.activeInHierarchy;
+        internal RectTransform QuickHost => VisualsVisible && quickHost != null && quickHost.gameObject.activeInHierarchy ? quickHost : null;
         internal EquipmentPreview(Action<string> log) { this.log = log; container=new ContainerPreview(log); }
 
         internal static object Read(object obj, string name)

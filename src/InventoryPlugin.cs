@@ -100,7 +100,7 @@ namespace ValheimInventory
                     view.Restore();
                 else if (InventoryGui.IsVisible())
                     view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots);
-                else if (!view.Active)
+                else if (!view.VisualsVisible)
                     view.Restore();
                 // IsVisible can turn false at the start of the game's closing
                 // animation. Keep the existing styled hierarchy until hidden.
