@@ -107,6 +107,15 @@ namespace ValheimInventory
             }
             return result;
         }
+        // Keep even empty coordinates and temporarily disabled shortcuts
+        // intact when sorting, so reenabling one cannot silently bind a different item.
+        internal IEnumerable<int> SortProtectedCells(Inventory inv)
+        {
+            if(inv==null) yield break;
+            for(int i=0;i<cells.Length;i++)
+                if(QuickSlotBinding.TryResolve(cells[i].Value,inv.GetWidth(),inv.GetHeight(),out int x,out int y))
+                    yield return y*inv.GetWidth()+x;
+        }
         private bool Active(int slot) => plugin != null && plugin.isActiveAndEnabled && slot >= 0 && slot < Count && !ModCore.SettingsOpen;
         private static bool CommonBlocked(Player player)
             => player == null || player.IsDead() || player.IsTeleporting() || player.InCutscene() ||

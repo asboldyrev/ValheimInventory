@@ -31,6 +31,9 @@ namespace ValheimInventory
         private readonly List<Cell> cells = new List<Cell>();
         private readonly Dictionary<Graphic,bool> hiddenStats = new Dictionary<Graphic,bool>();
         private readonly Action<string> log;
+        private readonly Action<InventorySortMode> sort;
+        private TextMeshProUGUI sortHeading;
+        private readonly List<Button> sortButtons=new List<Button>();
         private readonly ContainerPreview container;
         private bool containerFailed;
         private RectTransform first, panel, equipmentHeading, quickHost, weightTrack, weightFill, armorCard, weightCard;
@@ -50,7 +53,7 @@ namespace ValheimInventory
         // when it is safe to restore the graphics after closing.
         internal bool VisualsVisible => panel != null && panel.gameObject.activeInHierarchy;
         internal RectTransform QuickHost => VisualsVisible && quickHost != null && quickHost.gameObject.activeInHierarchy ? quickHost : null;
-        internal EquipmentPreview(Action<string> log) { this.log = log; container=new ContainerPreview(log); }
+        internal EquipmentPreview(Action<string> log, Action<InventorySortMode> sort) { this.log = log; this.sort=sort; container=new ContainerPreview(log); }
 
         internal static object Read(object obj, string name)
         {
@@ -151,6 +154,11 @@ namespace ValheimInventory
             Ui.Stretch(rule,0,0,0,0);
             quickHeading=Text(panel,TextRole.Caption,Tone.Muted,TextAlignmentOptions.MidlineLeft,true);
             quickHost=Ui.Node(panel,"QuickSlots");
+            sortHeading=Text(panel,TextRole.Caption,Tone.Muted,TextAlignmentOptions.MidlineLeft,true);
+            Ui.Set(sortHeading,ModCore.Translate("Sort inventory","Сортировка","Inventar sortieren"));
+            sortButtons.Add(u.Button(panel,ModCore.Translate("Name","Имя","Name"),()=>sort(InventorySortMode.Name)));
+            sortButtons.Add(u.Button(panel,ModCore.Translate("Weight","Вес","Gewicht"),()=>sort(InventorySortMode.Weight)));
+            sortButtons.Add(u.Button(panel,ModCore.Translate("Type","Тип","Typ"),()=>sort(InventorySortMode.Category)));
             for (int i=0;i<cells.Count;i++) CreateCell(cells[i],elements[i],i);
             var playerRoot=TransformOf(Read(gui,"m_player"));
             nativeBackground=playerRoot?.Find("Bkg")?.GetComponent<Image>();
@@ -177,7 +185,7 @@ namespace ValheimInventory
             graphic.enabled=false;
         }
 
-        internal void Tick(Player player, QuickSlots quickSlots)
+        internal void Tick(Player player, QuickSlots quickSlots,bool canSort)
         {
             var inv=player.GetInventory(); var gui=InventoryGui.instance;
             if (inv==null || gui==null) { Restore(); return; }
@@ -329,6 +337,26 @@ namespace ValheimInventory
                 Ui.Set(quickHeading,ModCore.Translate("Quick slots","Быстрые слоты","Schnellplätze"));
                 Put(quickHost,pad+geometry.SidebarLeft,geometry.QuickTop,geometry.SidebarWidth,geometry.QuickHeight);
             }
+            // The six native equipment cells have moved to the sidebar.
+            // Use only their vacant bottom-row footprint; no extra header
+            // height, inventory/chest shift or overlap with real cells.
+            int blankStart=Math.Max(0,w-SlotLayout.EquipmentCount);
+            float sortX=pad+blankStart*dx;
+            float sortY=pad+geometry.HeaderHeight+(h-1)*dy;
+            float sortW=geometry.GridWidth-blankStart*dx;
+            float sortH=a.rect.height;
+            FontSize(sortHeading,dy*.19f);
+            Put(sortHeading.rectTransform,sortX,sortY,sortW,sortH*.33f);
+            float buttonGap=dx*.09f;
+            float buttonW=(sortW-2*buttonGap)/3;
+            for(int i=0;i<sortButtons.Count;i++)
+            {
+                var button=sortButtons[i];
+                Put((RectTransform)button.transform,sortX+i*(buttonW+buttonGap),sortY+sortH*.38f,buttonW,sortH*.56f);
+                button.interactable=canSort;
+                var label=button.GetComponentInChildren<TextMeshProUGUI>();
+                if(label!=null) FontSize(label,dy*.21f);
+            }
             if (!containerFailed)
             {
                 try { container.Tick(gui,panel,geometry,dx,dy); }
@@ -361,7 +389,7 @@ namespace ValheimInventory
             if (nativeBackground!=null) nativeBackground.color=originalBackground;
             nativeBackground=null;
             DestroyNode(panel);
-            panel=null; quickHost=null; first=null; activeGrid=null; cells.Clear();
+            panel=null; quickHost=null; first=null; activeGrid=null; cells.Clear(); sortButtons.Clear(); sortHeading=null;
         }
     }
 }

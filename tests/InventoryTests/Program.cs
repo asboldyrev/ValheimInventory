@@ -377,6 +377,62 @@ float large=ContainerWindowLayout.NaturalHeight(510,longHeader,14,100,90,12,1200
 Check(large<700 && large>=510+longHeader.ActionOffset,"Large wardrobe does not grow to all twelve rows");
 Console.WriteLine("Container height tests passed.");
 
+// Sort only existing item coordinates. Simulate a 48-cell bag with
+// first row, equipment row, bound (including empty) and worn cells pinned.
+var sortLayout=new SlotLayout(8,6);
+var sortCells=Enumerable.Repeat(-1,sortLayout.Capacity).ToArray();
+sortCells[2]=0; sortCells[9]=1; sortCells[15]=2; sortCells[22]=3; sortCells[29]=4; sortCells[31]=5; sortCells[46]=6;
+var sortPinned=InventorySortOrder.ProtectedCells(sortLayout,new[]{9,10,-1,48});
+sortPinned[31]=true;
+var sortItems=new[]{
+    new InventorySortItem("Hotbar",1,1),
+    new InventorySortItem("Bound",100,2),
+    new InventorySortItem("Zinc",5,0),
+    new InventorySortItem("Apple",12,2),
+    new InventorySortItem("Coal",6,1),
+    new InventorySortItem("Held tool",20,0),
+    new InventorySortItem("Armor",30,3)
+};
+foreach(var mode in new[]{InventorySortMode.Name,InventorySortMode.Weight,InventorySortMode.Category})
+{
+    Check(InventorySortOrder.TryPlan(sortCells,sortPinned,sortItems,mode,out var plan),"Valid sort plan");
+    var expected=mode==InventorySortMode.Name?new[]{3,4,2}:mode==InventorySortMode.Weight?new[]{3,4,2}:new[]{2,4,3};
+    Check(plan.Where((id,i)=>!sortPinned[i]&&id>=0).SequenceEqual(expected),"Sort order by requested key");
+    Check(plan[8]==expected[0]&&plan[11]==expected[1]&&plan[12]==expected[2],"Compact around occupied and empty shortcut cells");
+    Check(plan.Where((id,i)=>sortPinned[i]).SequenceEqual(sortCells.Where((id,i)=>sortPinned[i])),"All protected cells unchanged");
+    Check(plan.Where(id=>id>=0).OrderBy(id=>id).SequenceEqual(Enumerable.Range(0,7)),"No item created, lost or duplicated");
+    Check(InventorySortOrder.TryPlan(plan,sortPinned,sortItems,mode,out var again)&&again.SequenceEqual(plan),"Sort idempotent");
+}
+var weightKeys=(InventorySortItem[])sortItems.Clone();
+weightKeys[2]=new InventorySortItem("Zinc",100,0);
+Check(InventorySortOrder.TryPlan(sortCells,sortPinned,weightKeys,InventorySortMode.Weight,out var weightPlan)&&weightPlan[8]==2,"Sort by descending total stack weight, not name");
+var duplicateSort=(int[])sortCells.Clone(); duplicateSort[8]=2;
+Check(!InventorySortOrder.TryPlan(duplicateSort,sortPinned,sortItems,InventorySortMode.Name,out _),"Reject duplicate item IDs");
+var missingSort=(int[])sortCells.Clone(); missingSort[15]=-1;
+Check(!InventorySortOrder.TryPlan(missingSort,sortPinned,sortItems,InventorySortMode.Name,out _),"Reject missing item ID");
+var invalidSort=(int[])sortCells.Clone(); invalidSort[8]=99;
+Check(!InventorySortOrder.TryPlan(invalidSort,sortPinned,sortItems,InventorySortMode.Name,out _),"Reject out-of-range ID");
+var poisonedKeys=(InventorySortItem[])sortItems.Clone(); poisonedKeys[2]=new InventorySortItem("Zinc",float.NaN,0);
+Check(!InventorySortOrder.TryPlan(sortCells,sortPinned,poisonedKeys,InventorySortMode.Weight,out _),"Reject invalid weight");
+foreach(int gridWidth in new[]{4,6,8,10})
+{
+    foreach(int gridRows in new[]{3,4,6,12})
+    {
+        var grid=new SlotLayout(gridWidth,gridRows);
+        var pins=InventorySortOrder.ProtectedCells(grid,new[]{gridWidth+1});
+        var ids=Enumerable.Range(0,grid.Capacity).ToArray();
+        var random=new Random(gridWidth*100+gridRows);
+        var data=ids.Select(i=>new InventorySortItem("item"+random.Next(8),random.Next(100),random.Next(4))).ToArray();
+        foreach(var mode in new[]{InventorySortMode.Name,InventorySortMode.Weight,InventorySortMode.Category})
+        {
+            Check(InventorySortOrder.TryPlan(ids,pins,data,mode,out var full),"Full grid sorts without needing an empty cell");
+            Check(full.Where((id,i)=>pins[i]).SequenceEqual(ids.Where((id,i)=>pins[i])),"Protected full-grid cells unchanged");
+            Check(full.OrderBy(i=>i).SequenceEqual(ids),"Full grid has exactly the original items");
+        }
+    }
+}
+Console.WriteLine("Inventory sorting permutation tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

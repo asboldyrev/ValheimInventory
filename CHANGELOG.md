@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.23 — experimental
+- Add explicit Name, Weight (heaviest stack first) and Type sorting to the ordinary inventory. Use the existing vacant bottom-row footprint, without changing panel height or container docking.
+- Keep the entire native hotbar, all equipment positions, held/equipped items and all valid saved virtual shortcut coordinates (even empty or inactive) fixed. Validate the entire permutation, notify the native inventory once and revert positions on notification error. No stack merging, new capacity or item metadata changes.
+- Add permutation, stable order, protection, full-inventory and invalid-snapshot regression tests. Manual slot locks and stack consolidation remain separate next iterations.
+
 ## 0.1.22 — experimental
 - Correct the gameplay quick-slot backing: prefer a live visible neutral slot background, reject opaque white and selected-sample tints, and keep a dark translucent fallback with no extra border.
 - Show a separate blue tint for equipped items, left-align arbitrary shortcut labels at the top, and center stack quantities with spaced separators in the HUD. Preserve compact inventory quantities, durability, existing placement/row settings and all bindings.

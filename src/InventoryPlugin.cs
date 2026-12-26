@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.22";
+        public const string Version = "0.1.23";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private float nextArrange;
@@ -27,6 +27,7 @@ namespace ValheimInventory
         private EquipmentDrag drag;
         private PickupReservation reservation;
         private QuickSlots quickSlots;
+        private InventorySorter sorter;
         private bool quickViewFailed;
         private bool ReservationBase => isActiveAndEnabled && !failed && !arrangeFailed && preview != null && arrange != null && preview.Value && arrange.Value && !ModCore.SettingsOpen;
         internal bool ReservationEnabled => ReservationBase && reserveEquipment != null && reserveEquipment.Value;
@@ -48,7 +49,8 @@ namespace ValheimInventory
             section.AddToggle(preview, () => ModCore.Translate("Equipment panel", "Панель экипировки", "Ausrüstung"));
             section.AddToggle(arrange, () => ModCore.Translate("Automatically arrange worn equipment", "Автоматически размещать надетую экипировку", "Getragene Ausrüstung automatisch anordnen"));
             section.AddToggle(reserveEquipment, () => ModCore.Translate("Reserve equipment cells", "Резервировать ячейки экипировки", "Ausrüstungsplätze reservieren"));
-            view = new EquipmentPreview(m => Logger.LogInfo(m));
+            sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
+            view = new EquipmentPreview(m => Logger.LogInfo(m),SortInventory);
             drag = new EquipmentDrag(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
             drag.Install();
             reservation = new PickupReservation(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
@@ -99,7 +101,7 @@ namespace ValheimInventory
                 if (!preview.Value || ModCore.SettingsOpen || Player.m_localPlayer == null)
                     view.Restore();
                 else if (InventoryGui.IsVisible())
-                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots);
+                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots));
                 else if (!view.VisualsVisible)
                     view.Restore();
                 // IsVisible can turn false at the start of the game's closing
@@ -112,6 +114,12 @@ namespace ValheimInventory
                 Logger.LogWarning("Equipment preview disabled; vanilla layout restored: " + e);
             }
             TickQuickSlots();
+        }
+
+        private void SortInventory(InventorySortMode mode)
+        {
+            if(!isActiveAndEnabled || failed || !preview.Value || view==null || !view.Active) return;
+            sorter?.Sort(Player.m_localPlayer,quickSlots,mode);
         }
 
         private void TickQuickSlots()
