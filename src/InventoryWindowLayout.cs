@@ -7,12 +7,14 @@ namespace ValheimInventory
     {
         internal readonly float GridWidth, GridHeight, EquipmentLeft, EquipmentStep,
             BodyHeight, ContentWidth, HeaderHeight, Padding, Width, Height,
-            QuickTop, QuickSize, QuickStep;
+            QuickTop, QuickSize, QuickStep, ArmorWidth, WeightWidth;
         internal InventoryWindowLayout(int columns, int rows, float dx, float dy, float cellWidth,
             float cellHeight, bool collapsed, int quickCount)
         {
             Padding = dx * .14f;
-            HeaderHeight = dy * .90f;
+            HeaderHeight = dy * 1.08f;
+            ArmorWidth=Math.Min(dx*1.90f,((columns-1)*dx+cellWidth)*.37f);
+            WeightWidth=Math.Min(dx*2.90f,((columns-1)*dx+cellWidth)-ArmorWidth-dx*.12f);
             GridWidth = (columns - 1) * dx + cellWidth;
             GridHeight = (rows - 1) * dy + cellHeight;
             EquipmentLeft = GridWidth + dx * .42f;
@@ -20,8 +22,8 @@ namespace ValheimInventory
             float equipmentHeight = 2 * EquipmentStep + cellHeight + dy * .20f;
             ContentWidth = collapsed ? GridWidth : EquipmentLeft + dx + cellWidth;
             BodyHeight = collapsed ? GridHeight : Math.Max(GridHeight, equipmentHeight);
-            QuickSize = Math.Min(dx,dy) * .84f;
-            QuickStep = dx * .95f;
+            QuickSize = Math.Min(cellWidth,cellHeight);
+            QuickStep = dx;
             float quickWidth = quickCount > 0 ? (quickCount - 1) * QuickStep + QuickSize : 0f;
             ContentWidth = Math.Max(ContentWidth, quickWidth);
             QuickTop = HeaderHeight + BodyHeight + Padding + dy * .28f;

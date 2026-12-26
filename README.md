@@ -1,10 +1,10 @@
 # ValheimInventory
 
-Client-only inventory improvements. Experimental 0.1.16; requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.17; requires ValheimModCore 0.2.1 or later compatible API.
 
 ## Unified inventory window
 
-The equipment panel setting now enables a single ValheimModCore-themed inventory window containing the ordinary player grid, the six existing equipment cells and virtual quick slots. No extra storage is created. The header shows occupied/available ordinary cells, armor, carried/current maximum weight and a weight meter. Native item quality is shown on upgradeable items; assigned virtual hotkey cells are outlined and labelled even when empty. Equipment can be collapsed for the session, and is automatically shown while dragging, using gamepad controls or if any reserved cell contains overflow. Turning the panel off restores the original native visuals and the separate quick-slot fallback.
+The equipment panel setting now enables a single ValheimModCore-themed inventory window containing the ordinary player grid, the six existing equipment cells and virtual quick slots. No extra storage is created. The header shows occupied/available ordinary cells, armor, carried/current maximum weight and a weight meter. Native item quality is shown on upgradeable items; assigned virtual hotkey cells have a distinct gold outline even when empty. Equipment can be collapsed for the session, and is automatically shown while dragging, using gamepad controls or if any reserved cell contains overflow. The player and container windows use opaque Core backgrounds and subtle individual cell frames. The container keeps its native buttons, title, stack and weight data and moves below the full player window (including quick slots), or beside it where available; the native container is scaled down only as needed. Turning the panel off restores the original native visuals and the separate quick-slot fallback.
 
 ## Virtual quick slots
 

@@ -285,6 +285,24 @@ Check(InventoryWindowLayout.WeightFraction(350,300)==1f,"Overweight meter clamp"
 Check(InventoryWindowLayout.WeightFraction(0,0)==0f,"Missing capacity guard");
 Console.WriteLine("Unified window layout tests passed.");
 
+// Compact metric widths must not grow with the equipment column.
+var metricExpanded=new InventoryWindowLayout(8,6,100,100,90,90,false,8);
+var metricCollapsed=new InventoryWindowLayout(8,6,100,100,90,90,true,8);
+Check(metricExpanded.ArmorWidth==metricCollapsed.ArmorWidth && metricExpanded.WeightWidth==metricCollapsed.WeightWidth,
+    "Metric cards do not stretch during equipment collapse");
+Check(metricExpanded.ArmorWidth+metricExpanded.WeightWidth+12<=metricCollapsed.GridWidth,
+    "Compact metrics fit the ordinary grid");
+Check(metricExpanded.QuickStep==100 && metricExpanded.QuickSize==90,"Quick tiles match native columns and cell size");
+var chestBelow=ContainerWindowLayout.Choose(620,375,900,450,580,1050);
+Check(!chestBelow.Beside && chestBelow.Scale==1,"Prefer full-sized chest below completed player window");
+var chestBeside=ContainerWindowLayout.Choose(620,375,900,160,590,1050);
+Check(chestBeside.Beside && chestBeside.Scale>.9f && chestBeside.Scale<=1,"Use side when bottom is cramped");
+var chestSmall=ContainerWindowLayout.Choose(620,375,500,280,100,500);
+Check(!chestSmall.Beside && chestSmall.Scale<1 && chestSmall.Scale>0 &&
+    620*chestSmall.Scale<=500.01f && 375*chestSmall.Scale<=280.01f,"Fit chest without overlapping windows");
+Check(ContainerWindowLayout.Choose(620,375,0,-10,0,0).Scale==0,"Guard against unavailable space");
+Console.WriteLine("Compact metrics and container layout tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

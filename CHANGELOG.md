@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.17 — experimental
+- Make the player and native container backgrounds opaque with solid Core-colored underlays.
+- Add understated cell surfaces/borders and a separate warm outline for quick-slot bindings without blocking item icons. Replace the blue worn-item decoration with a tinted frame.
+- Strengthen inventory title hierarchy; compact armor and weight cards and their meter independently of window width. Match quick-slot cell spacing to the native grid.
+- Restyle the native container background, cells, title and actions. Move the entire container below the complete player window or beside it when space is limited; fit the native root to the available canvas area. Preserve all native interactions and restore transforms/visuals on close.
+- Add geometry tests for container placement and compact metrics. No change to reservation, binding, capacity or inventory transfer logic.
+
 ## 0.1.16 — experimental
 - Introduce the unified Core-themed inventory, equipment and quick-slot window while retaining all existing native grid controls.
 - Show regular-cell occupancy, armor, current/capacity weight and meter, quality and hotkey-bound ordinary cell highlights.

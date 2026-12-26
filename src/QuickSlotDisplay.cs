@@ -197,7 +197,7 @@ namespace ValheimInventory
                 cell.Stack.text=item!=null && item.m_shared!=null && item.m_shared.m_maxStackSize>1 ? item.m_stack.ToString() : "";
                 cell.Label.text=interactive ? owner.CellLabel(i,inv) : (!owner.HasBinding(i) ? "—" : "");
                 if (strip.Integrated)
-                    cell.Background.color = new Color(1,1,1,item!=null ? 1f : .68f);
+                    cell.Background.color = Color.white;
                 else if (interactive)
                     cell.Background.color=item!=null ? new Color(.13f,.10f,.07f,.67f) :
                         owner.HasBinding(i) ? new Color(.10f,.08f,.06f,.55f) : new Color(.09f,.07f,.05f,.43f);
@@ -354,7 +354,7 @@ namespace ValheimInventory
             var skin=InventorySkin(gui);
             if (host != null && host.gameObject.activeInHierarchy)
             {
-                Ensure(inventory,host,Mathf.Min(dx,dy)*.84f,dx*.95f,first.GetComponentInChildren<TMP_Text>(true),true,null,true);
+                Ensure(inventory,host,Mathf.Min(first.rect.width,first.rect.height),dx,first.GetComponentInChildren<TMP_Text>(true),true,null,true);
                 inventory.Root.anchoredPosition=Vector2.zero;
                 inventory.Root.gameObject.SetActive(true);
                 Update(inventory,inv,true);
