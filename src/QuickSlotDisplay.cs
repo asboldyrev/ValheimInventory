@@ -43,6 +43,7 @@ namespace ValheimInventory
         {
             internal RectTransform Reference;
             internal Image Background, Icon, DurabilityTrack, DurabilityFill;
+            internal Color NeutralBackground;
             internal TMP_Text Key, Amount;
         }
         private NativeHudSkin nativeHudSkin;
@@ -73,6 +74,43 @@ namespace ValheimInventory
             return null;
         }
 
+        private static Image NamedHudBackground(RectTransform slot,object element)
+            => NativePart<Image>(slot,element,new[]{"m_bkg","m_background","m_backgroundImage"},
+                "bkg","bg","background","slotbackground","slotbkg");
+
+        private static Color RenderedTint(Image image)
+        {
+            if(image==null) return Color.clear;
+            return image.color*image.canvasRenderer.GetColor();
+        }
+        private static bool VisibleImage(Image image)
+            => image!=null && image.enabled && image.gameObject.activeInHierarchy && RenderedTint(image).a>.05f;
+        private static bool NeutralImage(Image image)
+        {
+            var c=RenderedTint(image);
+            return VisibleImage(image) && QuickSlotLayout.IsNeutralHudTint(c.r,c.g,c.b,c.a);
+        }
+        private static Color HudTint(Color source,bool equipped)
+        {
+            var c=QuickSlotLayout.HudTileTint(source.r,source.g,source.b,source.a,equipped);
+            return new Color(c.R,c.G,c.B,c.A);
+        }
+        private static void PaintHudBackground(Image target,NativeHudSkin skin)
+        {
+            var source=skin?.Background;
+            if(source!=null)
+            {
+                target.sprite=source.overrideSprite!=null?source.overrideSprite:source.sprite;
+                target.type=source.type;
+                target.preserveAspect=source.preserveAspect;
+            }
+            // The prefab/root may be an opaque UI input graphic, and the
+            // original Selectable may tint it through CanvasRenderer.
+            // Never copy an uncontrolled material or opaque white tint.
+            target.material=null;
+            target.color=skin?.NeutralBackground??HudTint(Color.clear,false);
+        }
+
         private NativeHudSkin ReadHudSkin(HotkeyBar bar)
         {
             var prefab=Rect(EquipmentPreview.Read(bar,"m_elementPrefab"));
@@ -96,10 +134,23 @@ namespace ValheimInventory
             if(reference==null) reference=prefab;
             if(reference==null) { nativeHudSkin=null; return null; }
             if(nativeHudSkin!=null && nativeHudSkin.Reference==reference) return nativeHudSkin;
-            var background=NativePart<Image>(prefab,null,new string[0],"bkg","bg","background","slotbackground") ??
-                prefab?.GetComponent<Image>() ??
-                NativePart<Image>(reference,element,new[]{"m_bkg","m_background"},"bkg","bg","background","slotbackground") ??
-                reference.GetComponent<Image>();
+            // Prefer a visible, non-highlighted background from the actual
+            // running bar, not the first (possibly equipped) slot or prefab.
+            Image background=null, visibleNamed=null;
+            if(elements!=null)
+                foreach(var e in elements)
+                {
+                    var slot=Rect(e);
+                    var candidate=NamedHudBackground(slot,e);
+                    if(VisibleImage(candidate) && visibleNamed==null) visibleNamed=candidate;
+                    if(NeutralImage(candidate)) { background=candidate; break; }
+                    // A root image is only useful if actually rendered as a
+                    // neutral background with a sprite, not a click target.
+                    var root=slot?.GetComponent<Image>();
+                    if(root!=null && root.sprite!=null && NeutralImage(root)) { background=root; break; }
+                }
+            background=background??visibleNamed??NamedHudBackground(prefab,null);
+            var neutralBackground=HudTint(RenderedTint(background),false);
             var icon=NativePart<Image>(reference,element,new[]{"m_icon"},"icon","item");
             var key=NativePart<TMP_Text>(reference,element,new[]{"m_binding","m_key","m_keyText"},"binding","key","keytext","hotkey");
             var stack=NativePart<TMP_Text>(reference,element,new[]{"m_amount","m_stack"},"amount","stack","stacksize","count");
@@ -110,7 +161,7 @@ namespace ValheimInventory
             Image track=durability?.GetComponent<Image>();
             if(track==null) track=NativePart<Image>(durability,null,new string[0],"bkg","background","bg");
             var fill=NativePart<Image>(durability,null,new string[0],"bar","fill");
-            nativeHudSkin=new NativeHudSkin { Reference=reference,Background=background,Icon=icon,Key=key,Amount=stack,
+            nativeHudSkin=new NativeHudSkin { Reference=reference,Background=background,NeutralBackground=neutralBackground,Icon=icon,Key=key,Amount=stack,
                 DurabilityTrack=track,DurabilityFill=fill };
             return nativeHudSkin;
         }
@@ -253,8 +304,8 @@ namespace ValheimInventory
                 int col=i%columns;
                 int row=i/columns;
                 Place(bg.rectTransform,padding+col*step,-padding-row*rowStep,size,size);
-                if(!interactive && hudSkin?.Background!=null)
-                    CopyImage(bg,hudSkin.Background);
+                if(!interactive)
+                    PaintHudBackground(bg,hudSkin);
                 else
                 {
                     var border=bg.gameObject.AddComponent<Outline>();
@@ -295,16 +346,20 @@ namespace ValheimInventory
                 float footer=Mathf.Max(15f,size*.27f);
                 Place(stack.rectTransform,2,-size+footer+2,size-4,footer);
                 stack.enableAutoSizing=true; stack.fontSizeMin=9f; stack.fontSizeMax=Mathf.Max(10f,size*.24f);
-                if(!interactive && hudSkin!=null)
+                if(!interactive)
                 {
-                    NativeText(key,hudSkin.Key,hudSkin.Reference,size);
-                    NativeText(stack,hudSkin.Amount,hudSkin.Reference,size);
-                    // Shortcuts have arbitrary keys, not just 1–8.
-                    // Give their labels enough width without moving the strip.
-                    if(key.rectTransform.rect.width<size*.75f)
-                        Place(key.rectTransform,2,-1,size-4,Mathf.Max(16f,size*.29f));
-                    if(stack.rectTransform.rect.width<size*.60f)
-                        Place(stack.rectTransform,2,-size+footer+2,size-4,footer);
+                    if(hudSkin!=null)
+                    {
+                        NativeText(key,hudSkin.Key,hudSkin.Reference,size);
+                        NativeText(stack,hudSkin.Amount,hudSkin.Reference,size);
+                    }
+                    // Native numerical labels have a small rectangle; our
+                    // longer arbitrary bindings need the entire top edge.
+                    key.alignment=TextAlignmentOptions.TopLeft;
+                    stack.alignment=TextAlignmentOptions.Bottom;
+                    if(hudSkin?.Key==null) key.color=new Color(.73f,.87f,.98f,1);
+                    Place(key.rectTransform,size*.06f,-size*.025f,size*.88f,Mathf.Max(16f,size*.31f));
+                    Place(stack.rectTransform,2,-size+footer+2,size-4,footer);
                 }
                 if(interactive) Place(stack.rectTransform,size*.30f,-size+footer+2,size*.68f,footer);
                 var label=TextObject("Cell",bg.transform,template,Mathf.Max(10f,size*.18f),TextAlignmentOptions.BottomLeft);
@@ -348,7 +403,7 @@ namespace ValheimInventory
                 cell.Icon.sprite=item?.GetIcon();
                 cell.Icon.enabled=cell.Icon.sprite!=null;
                 int maximum=item?.m_shared?.m_maxStackSize??0;
-                cell.Stack.text=item!=null?QuickSlotLayout.StackLabel(item.m_stack,maximum,interactive||amountWithMaximum):"";
+                cell.Stack.text=item!=null?QuickSlotLayout.StackLabel(item.m_stack,maximum,interactive||amountWithMaximum,!interactive):"";
                 cell.Stack.enabled=!string.IsNullOrEmpty(cell.Stack.text);
                 if(cell.DurabilityTrack!=null)
                 {
@@ -367,11 +422,13 @@ namespace ValheimInventory
                 else if (interactive)
                     cell.Background.color=item!=null ? new Color(.13f,.10f,.07f,.67f) :
                         owner.HasBinding(i) ? new Color(.10f,.08f,.06f,.55f) : new Color(.09f,.07f,.05f,.43f);
-                else if(strip.HudSkin?.Background!=null)
-                    cell.Background.color=strip.HudSkin.Background.color;
                 else
-                    cell.Background.color=item!=null ? new Color(.055f,.075f,.085f,.62f) :
-                        owner.HasBinding(i) ? new Color(.055f,.075f,.085f,.50f) : new Color(.055f,.075f,.085f,.37f);
+                {
+                    // Re-evaluate the actual item state, independent of the
+                    // sample hotbar element used for the neutral tile skin.
+                    var neutral=strip.HudSkin?.NeutralBackground??HudTint(Color.clear,false);
+                    cell.Background.color=item!=null && item.m_equipped ? HudTint(neutral,true):neutral;
+                }
             }
             if (strip.Hint!=null) strip.Hint.text=strip.Integrated ? ModCore.Translate("Item → slot / key · RMB clear","Предмет → слот / клавиша · ПКМ очистить","Gegenstand → Platz / Taste · RMB leeren") : ModCore.Translate(
                 "Select item → slot / key\nRMB — clear",

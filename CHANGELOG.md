@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.22 — experimental
+- Correct the gameplay quick-slot backing: prefer a live visible neutral slot background, reject opaque white and selected-sample tints, and keep a dark translucent fallback with no extra border.
+- Show a separate blue tint for equipped items, left-align arbitrary shortcut labels at the top, and center stack quantities with spaced separators in the HUD. Preserve compact inventory quantities, durability, existing placement/row settings and all bindings.
+- Add regression tests for tint safety and HUD quantity formatting. Final visual comparison requires the running game.
+
 ## 0.1.21 — experimental
 - Add an independent one/two-row gameplay HUD setting alongside Top/Bottom position; keep one row as the default for existing configurations.
 - Distribute shortcuts evenly in row-major order (8 = 4+4, 5 = 3+2). Preserve the previous bottom-row alignment by growing upward; top rows grow downward.

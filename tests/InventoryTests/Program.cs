@@ -259,6 +259,20 @@ Check(QuickSlotLayout.FitScale(80f,100f)==1f && QuickSlotLayout.FitScale(80f,-10
 Check(QuickSlotLayout.StackLabel(1,10,true)=="1/10","Single remaining potion count visible");
 Check(QuickSlotLayout.StackLabel(7,10,false)=="7","Native current-only amount");
 Check(QuickSlotLayout.StackLabel(100,100,true)=="100/100","Full stack amount");
+Check(QuickSlotLayout.StackLabel(4,10,true,true)=="4 / 10","Gameplay HUD stack spacing");
+Check(QuickSlotLayout.StackLabel(4,10,false,true)=="4","Current-only HUD amounts remain supported");
+Check(!QuickSlotLayout.IsNeutralHudTint(1,1,1,1),"Opaque white sample is not a neutral tile");
+Check(!QuickSlotLayout.IsNeutralHudTint(.25f,.53f,.72f,.62f),"Equipped sample is not a neutral tile");
+var whiteHud=QuickSlotLayout.HudTileTint(1,1,1,1,false);
+Check(whiteHud.R<.3f && whiteHud.G<.3f && whiteHud.B<.3f && whiteHud.A<.7f && whiteHud.A>.2f,"White source falls back to dark translucent background");
+var neutralHud=QuickSlotLayout.HudTileTint(.2f,.15f,.1f,.4f,false);
+Check(neutralHud.R==.2f && neutralHud.G==.15f && neutralHud.B==.1f && neutralHud.A==.4f,"Preserve a valid dark neutral source");
+var opaqueHud=QuickSlotLayout.HudTileTint(.2f,.15f,.1f,1f,false);
+Check(opaqueHud.A<.7f,"Opaque neutral source is made translucent");
+var equippedHud=QuickSlotLayout.HudTileTint(1,1,1,1,true);
+Check(equippedHud.B>equippedHud.R && equippedHud.A<1f,"Equipped item has independent blue tint");
+var unequippedHud=QuickSlotLayout.HudTileTint(equippedHud.R,equippedHud.G,equippedHud.B,equippedHud.A,false);
+Check(unequippedHud.R==whiteHud.R && unequippedHud.A==whiteHud.A,"Equipment tint never leaks into neutral slots");
 Check(QuickSlotLayout.StackLabel(0,10,true)=="" && QuickSlotLayout.StackLabel(1,1,true)=="","No amount for empty cell or nonstackable tool");
 foreach (int count in Enumerable.Range(0,9))
 foreach (var preference in new[]{QuickSlotHudRows.One,QuickSlotHudRows.Two})

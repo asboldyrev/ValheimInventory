@@ -12,8 +12,27 @@ namespace ValheimInventory
         // Native HUDs may show the current count or current/maximum. Keep
         // single stackable items visible (1), and never invent a quantity
         // for an empty slot or a non-stackable tool.
-        internal static string StackLabel(int current,int maximum,bool includeMaximum)
-            => current<=0 || maximum<=1 ? "" : includeMaximum?current+"/"+maximum:current.ToString();
+        internal static string StackLabel(int current,int maximum,bool includeMaximum,bool spaced=false)
+            => current<=0 || maximum<=1 ? "" : includeMaximum?current+(spaced?" / ":"/")+maximum:current.ToString();
+
+        internal struct HudTint
+        {
+            internal readonly float R,G,B,A;
+            internal HudTint(float r,float g,float b,float a) { R=r; G=g; B=b; A=a; }
+        }
+        // Reject highlights and opaque white input graphics, even when
+        // the native prefab exposes them as the first available Image.
+        internal static bool IsNeutralHudTint(float r,float g,float b,float a)
+        {
+            float hi=Math.Max(r,Math.Max(g,b)), lo=Math.Min(r,Math.Min(g,b));
+            return a>.08f && hi<=.48f && hi-lo<=.18f;
+        }
+        internal static HudTint HudTileTint(float r,float g,float b,float a,bool equipped)
+        {
+            if(equipped) return new HudTint(.25f,.53f,.72f,.62f);
+            if(!IsNeutralHudTint(r,g,b,a)) return new HudTint(.15f,.12f,.10f,.48f);
+            return new HudTint(r,g,b,Math.Max(.28f,Math.Min(.65f,a)));
+        }
 
         // In the two-row HUD, keep the first row at most one cell longer
         // than the second (8 -> 4+4, 5 -> 3+2). A single slot stays one row.

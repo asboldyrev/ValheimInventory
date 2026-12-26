@@ -33,3 +33,6 @@ For 0.1.20: compare virtual HUD tile sprite, icon, key and quantity with the gam
 
 
 For 0.1.21: set each combination Top/Bottom × 1/2 rows; check 0,1,2,3,5,8 shortcuts, particularly 8=4+4 and 5=3+2. Verify row-major key order and unchanged item bindings, exact prior bottom alignment for the bottom row, added row grows upward; top remains below the native hotbar and grows down. Verify both settings persist after restarting, existing installs default to one row, narrow canvas fallback preserves the chosen row preference, and integrated inventory remains four columns regardless of HUD setting. UI overlap with notifications/building menu remains a separate future task.
+
+
+For 0.1.22: compare the vanilla and virtual gameplay HUD on light and dark scenery. No neutral shortcut tile should be opaque white; check ordinary, empty and equipped items, and verify only equipped items take the blue tint when equipping/unequipping. Confirm Keypad1 and a custom long key are legible at the top left, stack labels use spaced separators when a maximum is shown, and durability still updates. Repeat Top/Bottom with one and two rows; verify native hotbar appearance, integrated inventory and container layout remain unchanged. The final sprite shape and contrast must be verified in the game.
