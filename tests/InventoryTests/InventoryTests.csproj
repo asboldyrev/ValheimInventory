@@ -12,5 +12,6 @@
     <Compile Include="../../src/ReservationPolicy.cs" Link="ReservationPolicy.cs" />
     <Compile Include="../../src/QuickSlotBinding.cs" Link="QuickSlotBinding.cs" />
     <Compile Include="../../src/QuickSlotLayout.cs" Link="QuickSlotLayout.cs" />
+    <Compile Include="../../src/InventoryWindowLayout.cs" Link="InventoryWindowLayout.cs" />
   </ItemGroup>
 </Project>

@@ -292,3 +292,29 @@ sealed class UnknownChanged
 {
     private void Changed(bool first, bool second) { }
 }
+
+foreach (int rows in new[] { 4, 5, 6, 9 })
+foreach (int quick in new[] { 0, 1, 3, 8 })
+{
+    var open = new InventoryWindowLayout(8,rows,100,100,90,90,false,quick);
+    var closed = new InventoryWindowLayout(8,rows,100,100,90,90,true,quick);
+    Check(open.EquipmentLeft > open.GridWidth,"No overlap between ordinary or equipment cells");
+    Check(open.Width > closed.Width,"Collapse reduces panel width");
+    Check(open.BodyHeight >= open.GridHeight && open.BodyHeight >= 2*open.EquipmentStep+90,"All visible rows fit");
+    Check(open.Height >= open.HeaderHeight + open.BodyHeight + open.Padding,"Ordinary grid fits");
+    if (quick>0)
+    {
+        Check(open.QuickTop > open.HeaderHeight+open.BodyHeight,"Quick slots below grid");
+        Check(open.Height >= open.QuickTop+open.QuickSize,"Quick slots inside window");
+        Check(closed.ContentWidth >= (quick-1)*closed.QuickStep+closed.QuickSize,"Quick shortcuts fit collapsed view");
+    }
+}
+Check(InventoryWindowLayout.MayCollapse(true,false,false,false),"Manual collapse");
+Check(!InventoryWindowLayout.MayCollapse(true,true,false,false),"Drag expands equipment");
+Check(!InventoryWindowLayout.MayCollapse(true,false,true,false),"Gamepad expands equipment");
+Check(!InventoryWindowLayout.MayCollapse(true,false,false,true),"Overflow expands equipment");
+Check(!InventoryWindowLayout.MayCollapse(false,false,false,false),"Equipment is open by default");
+Check(InventoryWindowLayout.WeightFraction(150,300)==.5f,"Weight meter ratio");
+Check(InventoryWindowLayout.WeightFraction(350,300)==1f,"Overweight meter clamp");
+Check(InventoryWindowLayout.WeightFraction(0,0)==0f,"Missing capacity guard");
+Console.WriteLine("Unified window layout tests passed.");

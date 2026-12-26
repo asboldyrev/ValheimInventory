@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.15";
+        public const string Version = "0.1.16";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private float nextArrange;
@@ -80,12 +80,7 @@ namespace ValheimInventory
 
         private void LateUpdate()
         {
-            if (quickSlots != null && !quickViewFailed)
-            {
-                try { quickSlots.Tick(); }
-                catch (Exception e) { quickViewFailed = true; quickSlots.Hide(); Logger.LogWarning("Quick slot display disabled: " + e); }
-            }
-            if (view == null || failed) return;
+            if (view == null || failed) { TickQuickSlots(); return; }
             bool arrangementEnabled = preview.Value && arrange.Value;
             if (lastArrangeEnabled != arrangementEnabled)
             {
@@ -104,7 +99,7 @@ namespace ValheimInventory
                 if (!preview.Value || ModCore.SettingsOpen || Player.m_localPlayer == null || !InventoryGui.IsVisible())
                     view.Restore();
                 else
-                    view.Tick(Player.m_localPlayer);
+                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots);
             }
             catch (Exception e)
             {
@@ -112,6 +107,14 @@ namespace ValheimInventory
                 view.Restore();
                 Logger.LogWarning("Equipment preview disabled; vanilla layout restored: " + e);
             }
+            TickQuickSlots();
+        }
+
+        private void TickQuickSlots()
+        {
+            if (quickSlots == null || quickViewFailed) return;
+            try { quickSlots.Tick(view?.QuickHost); }
+            catch (Exception e) { quickViewFailed = true; quickSlots.Hide(); Logger.LogWarning("Quick slot display disabled: " + e); }
         }
 
         private void OnDisable() { view?.Restore(); quickSlots?.Hide(); }

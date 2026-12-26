@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -25,6 +26,7 @@ namespace ValheimInventory
         private float nextDisplay;
         private bool lastInventoryVisible;
         private int lastCount;
+        private RectTransform lastHost;
         internal int Count => QuickSlotBinding.Count(count.Value);
         internal QuickSlotHudPosition HudPosition => hudPosition.Value;
         internal QuickSlots(InventoryPlugin plugin, ConfigFile config, ModRegistration registration, Action<string> log, Action<string> warn)
@@ -83,6 +85,19 @@ namespace ValheimInventory
             if (inv != null && QuickSlotBinding.TryResolve(cells[slot].Value,inv.GetWidth(),inv.GetHeight(),out int x,out int y))
                 return (x+1) + ":" + (y+1);
             return HasBinding(slot) ? "!" : "—";
+        }
+        internal Dictionary<int,string> BoundKeys(Inventory inv)
+        {
+            var result=new Dictionary<int,string>();
+            if (inv==null) return result;
+            for (int i=0;i<Count;i++)
+            {
+                if (keys[i].Value.MainKey==KeyCode.None ||
+                    !QuickSlotBinding.TryResolve(cells[i].Value,inv.GetWidth(),inv.GetHeight(),out int x,out int y)) continue;
+                int index=y*inv.GetWidth()+x;
+                result[index]=result.TryGetValue(index,out var previous)?previous+" / "+KeyLabel(i):KeyLabel(i);
+            }
+            return result;
         }
         private bool Active(int slot) => plugin != null && plugin.isActiveAndEnabled && slot >= 0 && slot < Count && !ModCore.SettingsOpen;
         private static bool CommonBlocked(Player player)
@@ -156,16 +171,16 @@ namespace ValheimInventory
             log("Quick slots: HUD layout " + layout + ".");
         }
 
-        internal void Tick()
+        internal void Tick(RectTransform inventoryHost = null)
         {
             var player = Player.m_localPlayer;
             if (player == null || player.IsDead() || Count == 0 || ModCore.SettingsOpen)
             { display.Hide(); return; }
             bool visible = InventoryGui.IsVisible();
-            if (Time.realtimeSinceStartup < nextDisplay && lastInventoryVisible == visible && lastCount == Count) return;
+            if (Time.realtimeSinceStartup < nextDisplay && lastInventoryVisible == visible && lastCount == Count && ReferenceEquals(lastHost, inventoryHost)) return;
             nextDisplay = Time.realtimeSinceStartup + .10f;
-            lastInventoryVisible = visible; lastCount = Count;
-            display.Tick(player);
+            lastInventoryVisible = visible; lastCount = Count; lastHost = inventoryHost;
+            display.Tick(player, inventoryHost);
         }
         internal void Hide() => display.Hide();
         public void Dispose() => display.Dispose();

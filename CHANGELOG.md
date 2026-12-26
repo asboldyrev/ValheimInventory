@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16 — experimental
+- Introduce the unified Core-themed inventory, equipment and quick-slot window while retaining all existing native grid controls.
+- Show regular-cell occupancy, armor, current/capacity weight and meter, quality and hotkey-bound ordinary cell highlights.
+- Add an equipment collapse toggle; show equipment during drag/gamepad activity or overflow. Restore native visuals when disabled or on failure.
+- Keep item movement, reservation settings, virtual binding and HUD placement unchanged. No new capacity. Sorting, locks and stack consolidation remain planned.
+
 ## 0.1.15 — experimental
 - Add a fitted shared inventory quick-slot background and compact instructions; use the native inventory skin at runtime.
 - Improve HUD tile transparency, icon size and label contrast.

@@ -1,13 +1,17 @@
 # ValheimInventory
 
-Client-only inventory improvements. Experimental 0.1.15; requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.16; requires ValheimModCore 0.2.1 or later compatible API.
+
+## Unified inventory window
+
+The equipment panel setting now enables a single ValheimModCore-themed inventory window containing the ordinary player grid, the six existing equipment cells and virtual quick slots. No extra storage is created. The header shows occupied/available ordinary cells, armor, carried/current maximum weight and a weight meter. Native item quality is shown on upgradeable items; assigned virtual hotkey cells are outlined and labelled even when empty. Equipment can be collapsed for the session, and is automatically shown while dragging, using gamepad controls or if any reserved cell contains overflow. Turning the panel off restores the original native visuals and the separate quick-slot fallback.
 
 ## Virtual quick slots
 
 Three virtual slots are enabled by default, configurable from zero to eight in Escape → Mod settings → ValheimInventory → Quick slots. The first three use F6, F7 and F8 by default; additional shortcuts are initially unassigned. All can be individually reconfigured through Core. Core detects conflicts with other registered mod shortcuts, not every vanilla or external shortcut.
 
 - Open inventory. Pick up an item from an ordinary player inventory cell with the native cursor drag, then press the desired slot key or click the corresponding virtual slot. The native drag is cancelled and only the coordinate is saved; the item stays in its original inventory cell. Direct mouse drops depend on Unity UI event delivery; the key/click workflow is primary.
-- Right-click an inventory quick slot to clear its reference, or use Clear all bindings in settings. Inventory quick slots have a common background using the native inventory panel's runtime style, with a compact hint inside.
+- Right-click an inventory quick slot to clear its reference, or use Clear all bindings in settings. Inventory quick slots are inside the unified panel with a compact hint; the previous standalone strip remains as a fallback.
 - Close inventory. The key uses the **current** item in that cell via native Humanoid.UseItem; an empty/unassigned slot does nothing. Moving/replacing/consuming the item does not move the binding. Equipment cells and container items cannot be bound. The HUD shows larger icons and stack counts on translucent tiles. HUD position is configurable: **Top** (default, below the measured vanilla hotbar with clearance) or **Bottom** (right of visible guardian power / health and food). If compatible bottom anchors or usable space are unavailable, fall back to Top without changing the saved preference.
 - Bindings are local BepInEx configuration coordinates shared across characters; there is no item data in the config, no character-save changes and no extra capacity. Disabling slots with the count preserves their bindings. An out-of-range or reserved coordinate is inactive until valid again.
 - Runtime input and UI positioning (including purchased rows and different HUD scales) need game testing. Settings, chat, console, map, radial menu and inventory block normal hotkey item use; inventory allows binding only.
