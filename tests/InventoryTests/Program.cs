@@ -204,6 +204,39 @@ foreach (int rows in new[] {4,6,9})
 }
 Console.WriteLine("Grave recovery preference and capacity tests passed.");
 
+Check(QuickSlotBinding.Count(-1)==0 && QuickSlotBinding.Count(0)==0 && QuickSlotBinding.Count(3)==3 &&
+    QuickSlotBinding.Count(8)==8 && QuickSlotBinding.Count(99)==8,"Virtual slot count bounds");
+foreach (int rows in new[] {4,6,9})
+{
+    for (int y=0;y<rows;y++)
+    for (int x=0;x<8;x++)
+    {
+        bool ordinary = y*8+x < rows*8-SlotLayout.EquipmentCount;
+        var binding=QuickSlotBinding.Encode(x,y);
+        Check(QuickSlotBinding.TryResolve(binding,8,rows,out int bx,out int by)==ordinary,"Only ordinary cells bind");
+        Check(bx==x && by==y,"Coordinates round-trip");
+    }
+}
+Check(!QuickSlotBinding.TryResolve("",8,4,out _,out _),"Empty binding");
+Check(!QuickSlotBinding.TryResolve("1,2,3",8,4,out _,out _),"Malformed binding");
+Check(!QuickSlotBinding.TryResolve("abc,1",8,4,out _,out _),"Non-numeric binding");
+Check(!QuickSlotBinding.TryResolve("-1,2",8,4,out _,out _),"Negative coordinate");
+Check(!QuickSlotBinding.TryResolve("8,1",8,4,out _,out _),"Column beyond inventory");
+Check(!QuickSlotBinding.TryResolve("7,9",8,4,out _,out _),"Row beyond inventory");
+Check(QuickSlotBinding.TryResolve("7,3",8,5,out _,out _),"Binding valid with purchased row");
+Check(!QuickSlotBinding.TryResolve("7,3",8,4,out _,out _),"Binding disabled when row becomes equipment");
+Check(!QuickSlotBinding.TryResolve("2147483648,0",8,4,out _,out _),"Integer overflow rejected");
+// Binding remains a coordinate, regardless of which item occupies that cell.
+var items = new string[32];
+string shortcut=QuickSlotBinding.Encode(2,1);
+items[10]="first";
+Check(QuickSlotBinding.TryResolve(shortcut,8,4,out int cx,out int cy) && items[cy*8+cx]=="first","Resolve current cell content");
+items[10]="replacement";
+Check(QuickSlotBinding.TryResolve(shortcut,8,4,out cx,out cy) && items[cy*8+cx]=="replacement","Replacement follows cell not item");
+items[10]=null;
+Check(QuickSlotBinding.TryResolve(shortcut,8,4,out cx,out cy) && items[cy*8+cx]==null,"Empty cell retains binding");
+Console.WriteLine("Virtual quick-slot binding tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

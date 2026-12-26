@@ -10,5 +10,6 @@
     <Compile Include="../../src/EquipmentDragRules.cs" Link="EquipmentDragRules.cs" />
     <Compile Include="../../src/DragCallbackSignature.cs" Link="DragCallbackSignature.cs" />
     <Compile Include="../../src/ReservationPolicy.cs" Link="ReservationPolicy.cs" />
+    <Compile Include="../../src/QuickSlotBinding.cs" Link="QuickSlotBinding.cs" />
   </ItemGroup>
 </Project>

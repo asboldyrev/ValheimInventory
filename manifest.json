@@ -1,8 +1,8 @@
 {
   "name": "ValheimInventory",
-  "version_number": "0.1.13",
-  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.13",
-  "description": "Experimental standard-capacity equipment panel and automatic worn-item arrangement.",
+  "version_number": "0.1.14",
+  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.14",
+  "description": "Experimental standard-capacity equipment panel and virtual quick slots.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360",
     "asboldyrev-ValheimModCore-0.2.1"

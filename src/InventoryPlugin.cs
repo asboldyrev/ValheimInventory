@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.13";
+        public const string Version = "0.1.14";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private float nextArrange;
@@ -26,6 +26,8 @@ namespace ValheimInventory
         private bool failed;
         private EquipmentDrag drag;
         private PickupReservation reservation;
+        private QuickSlots quickSlots;
+        private bool quickViewFailed;
         private bool ReservationBase => isActiveAndEnabled && !failed && !arrangeFailed && preview != null && arrange != null && preview.Value && arrange.Value && !ModCore.SettingsOpen;
         internal bool ReservationEnabled => ReservationBase && reserveEquipment != null && reserveEquipment.Value;
         internal bool DragEnabled => !failed && !arrangeFailed && preview.Value && arrange.Value && !ModCore.SettingsOpen && view != null && view.Active;
@@ -51,6 +53,8 @@ namespace ValheimInventory
             drag.Install();
             reservation = new PickupReservation(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
             reservation.Install();
+            try { quickSlots = new QuickSlots(this, Config, registration, m => Logger.LogInfo(m), m => Logger.LogWarning(m)); }
+            catch (Exception e) { Logger.LogWarning("Quick slots unavailable: " + e); }
             Logger.LogInfo("ValheimInventory " + Version + ": standard mode; native inventory coordinates only.");
         }
 
@@ -76,6 +80,11 @@ namespace ValheimInventory
 
         private void LateUpdate()
         {
+            if (quickSlots != null && !quickViewFailed)
+            {
+                try { quickSlots.Tick(); }
+                catch (Exception e) { quickViewFailed = true; quickSlots.Hide(); Logger.LogWarning("Quick slot display disabled: " + e); }
+            }
             if (view == null || failed) return;
             bool arrangementEnabled = preview.Value && arrange.Value;
             if (lastArrangeEnabled != arrangementEnabled)
@@ -105,7 +114,7 @@ namespace ValheimInventory
             }
         }
 
-        private void OnDisable() { view?.Restore(); }
-        private void OnDestroy() { reservation?.Dispose(); drag?.Dispose(); view?.Restore(); registration?.Dispose(); }
+        private void OnDisable() { view?.Restore(); quickSlots?.Hide(); }
+        private void OnDestroy() { quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Restore(); registration?.Dispose(); }
     }
 }

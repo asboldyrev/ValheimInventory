@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.14 — experimental
+- Add capacity-neutral, coordinate-bound virtual quick slots (default three, configurable 0–8).
+- Use Core hotkeys (F6–F8 initially; additional slots unassigned), native item use and native drag cancellation. Bind via selected ordinary inventory item; clear via RMB or settings.
+- Show a noninteractive HUD strip and separate inventory binding strip with live icon, stack and key labels. Config stores coordinates only; no item placement or save changes.
+- Keep equipment reservation and grave recovery unchanged. Add coordinate, resize and live-cell binding regression tests.
+
 ## 0.1.13 — experimental
 - Apply unified reservation to grave recovery as a soft ordinary-cell placement preference, never a capacity restriction.
 - Scope incoming tombstone UI transfers and recognized world Take All / granted RPC response to the local player; fail open on unsupported signatures.
