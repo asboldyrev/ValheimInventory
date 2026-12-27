@@ -466,6 +466,51 @@ foreach(int countQuick in new[]{0,3,8})
 }
 Console.WriteLine("Optional sidebar and sorting toolbar tests passed.");
 
+// Slider geometry: the endpoints have physical meaning, independent of UI
+// scale. All intermediate values are monotonic, aligned and detached safely.
+foreach(float uiScale in new[]{.65f,1f,1.35f,2f})
+foreach(int cols in new[]{4,6,8,10})
+foreach(int rowCount in new[]{3,4,6,9})
+{
+    float px=100*uiScale, py=96*uiScale, cw=90*uiScale, ch=86*uiScale;
+    const float tolerance=.002f;
+    var smallest=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,true,0);
+    var largest=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,true,100);
+    float maxSize=Math.Min(px*.72f,ch*.70f);
+    Check(Math.Abs(3*smallest.SortSize+2*smallest.SortGap-cw)<tolerance,
+        "Minimum sorting group spans exactly one cell");
+    Check(Math.Abs(largest.SortSize-maxSize)<tolerance && Math.Abs(largest.SortGap-px*.10f)<tolerance,
+        "Maximum preserves both original button size and gap");
+    float lastSize=0;
+    foreach(int size in new[]{-10,0,25,50,75,100,110})
+    {
+        var on=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,true,size);
+        var off=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,false,size);
+        float groupWidth=3*on.SortSize+2*on.SortGap;
+        Check(on.SortSize>=lastSize-tolerance && on.SortSize<=maxSize+tolerance,
+            "Slider size is monotonic and clamped");
+        lastSize=on.SortSize;
+        Check(on.SortButtonX>=0 && Math.Abs(on.SortX+on.SortButtonX+groupWidth-(on.Padding+on.GridWidth))<tolerance,
+            "Right edge of third button matches right edge of ordinary grid");
+        Check(Math.Abs(on.SortButtonY+on.SortSize-on.SortHeight)<tolerance,
+            "Buttons retain bottom alignment");
+        Check(Math.Abs(on.SortSize-off.SortSize)<tolerance && Math.Abs(on.SortGap-off.SortGap)<tolerance,
+            "Same button dimensions and spacing in both sidebar modes");
+        Check(off.SortX>=off.Width && off.SortY==0 &&
+            Math.Abs(off.SortButtonY+groupWidth+off.SortButtonY-off.SortHeight)<tolerance &&
+            Math.Abs(off.SortButtonX+off.SortSize+off.SortButtonX-off.SortWidth)<tolerance,
+            "Detached frame precisely surrounds vertical stack");
+        Check(off.SortHeight<off.Height && on.Width==largest.Width && on.Height==largest.Height &&
+            ContainerWindowLayout.MainWidth(on)==off.Width,
+            "Slider does not resize inventory or chest docking footprint");
+        if(size<=0) Check(Math.Abs(on.SortSize-smallest.SortSize)<tolerance,"Clamp below minimum");
+        if(size>=100) Check(Math.Abs(on.SortSize-largest.SortSize)<tolerance,"Clamp above maximum");
+        if(size==50) Check(Math.Abs(on.SortSize-(smallest.SortSize+largest.SortSize)*.5f)<tolerance,
+            "Default slider is midpoint");
+    }
+}
+Console.WriteLine("Sorting button size and alignment tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

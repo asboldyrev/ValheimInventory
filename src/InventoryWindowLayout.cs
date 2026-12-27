@@ -7,6 +7,7 @@ namespace ValheimInventory
     internal sealed class InventoryWindowLayout
     {
         internal const int QuickColumns = 4;
+        internal const int MinSortSize = 0, MaxSortSize = 100, DefaultSortSize = 50;
         internal readonly float GridWidth, GridHeight, EquipmentLeft, EquipmentStep,
             BodyHeight, ContentWidth, HeaderHeight, Padding, Width, Height,
             QuickTop, QuickSize, QuickStep, QuickRowStep, QuickHeight, SidebarLeft, SidebarWidth,
@@ -15,7 +16,7 @@ namespace ValheimInventory
         internal readonly bool ShowEquipment;
         internal readonly float SortX, SortY, SortWidth, SortHeight, SortSize, SortGap, SortButtonX, SortButtonY;
         internal InventoryWindowLayout(int columns, int rows, float dx, float dy, float cellWidth,
-            float cellHeight, int quickCount, bool showEquipment = true)
+            float cellHeight, int quickCount, bool showEquipment = true, int sortSize = DefaultSortSize)
         {
             ShowEquipment = showEquipment;
             RegularCapacity = columns * rows - (showEquipment ? SlotLayout.EquipmentCount : 0);
@@ -44,8 +45,18 @@ namespace ValheimInventory
             Width = ContentWidth+2*Padding;
             Height = HeaderHeight+BodyHeight+2*Padding;
 
-            SortGap = dx*.10f;
-            SortSize = Math.Min(dx*.72f,cellHeight*.70f);
+            // The maximum is identical to 0.1.24. At the minimum, three
+            // buttons plus their two proportionally scaled gaps occupy exactly
+            // one native cell width (on unusually wide cells, cap at the max).
+            float maxGap = dx*.10f;
+            float maxSize = Math.Min(dx*.72f,cellHeight*.70f);
+            float maxGroupWidth = 3*maxSize+2*maxGap;
+            float minScale = Math.Min(1f,cellWidth/maxGroupWidth);
+            float amount = Math.Max(MinSortSize,Math.Min(MaxSortSize,sortSize))/(float)MaxSortSize;
+            float scale = minScale+(1f-minScale)*amount;
+            SortSize = maxSize*scale;
+            SortGap = maxGap*scale;
+            float groupWidth = 3*SortSize+2*SortGap;
             if (showEquipment)
             {
                 // The last six native cells are represented in the sidebar;
@@ -55,18 +66,19 @@ namespace ValheimInventory
                 SortY = Padding+HeaderHeight+(rows-1)*dy;
                 SortWidth = GridWidth-blankStart*dx;
                 SortHeight = cellHeight;
-                SortButtonX = (SortWidth-3*SortSize-2*SortGap)*.5f;
+                SortButtonX = SortWidth-groupWidth;
                 SortButtonY = SortHeight-SortSize;
             }
             else
             {
                 // A compact independent vertical toolbar aligned to the top
                 // of the bag. It never occupies storage or chest space.
-                SortX = Width+SortGap;
+                float framePadding = Padding*scale;
+                SortX = Width+maxGap;
                 SortY = 0;
-                SortWidth = SortSize+2*Padding;
-                SortHeight = 3*SortSize+2*SortGap+2*Padding;
-                SortButtonX = SortButtonY = Padding;
+                SortWidth = SortSize+2*framePadding;
+                SortHeight = groupWidth+2*framePadding;
+                SortButtonX = SortButtonY = framePadding;
             }
         }
 

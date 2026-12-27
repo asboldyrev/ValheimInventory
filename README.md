@@ -1,6 +1,6 @@
 # ValheimInventory
 
-Client-only inventory improvements. Experimental 0.1.24; requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.25; requires ValheimModCore 0.2.1 or later compatible API.
 
 ## Unified inventory window
 
@@ -8,7 +8,7 @@ The inventory is always a single ValheimModCore-themed window. The equipment and
 
 ## Inventory sorting (experimental)
 
-Three icon-only sorting buttons use original Lucide `arrow-down-a-z`, `weight` and `list-tree` glyphs and localized hover hints. With the sidebar enabled they occupy the already unused lower-right portion of the ordinary grid. With the sidebar disabled they move to a separate vertical Core-themed block immediately to the upper right of the bag, outside the full native grid and above the container; no cells are obscured. Name uses the localized item label; Weight orders the total weight of each stack from heavy to light; Type groups by native item type, then name. Only ordinary player inventory positions move, in row-major order. The entire native hotbar row, all six reserved equipment positions when the sidebar is enabled, equipped items anywhere in the grid, and every valid saved quick-slot coordinate (even empty or temporarily disabled) remain fixed. Sorting never merges stacks, changes item attributes, creates/removes items or sorts a container. A complete permutation is validated before any changes, and the native inventory Changed notification refreshes the UI. Sorting is unavailable during an active drag or craft, and if the required native API cannot be resolved. Manual slot locks and separate stack consolidation are subsequent iterations.
+Three icon-only sorting buttons use original Lucide `arrow-down-a-z`, `weight` and `list-tree` glyphs and localized hover hints. With the sidebar enabled they align to the right and bottom edges of the last row in the unused portion of the ordinary grid. Settings → Inventory → Sort button size applies to both layouts: 0 makes the three buttons and their gaps exactly one cell wide, 100 preserves the original 0.1.24 size, and the default 50 is halfway between them. The detached frame and icon sizes scale with the buttons. With the sidebar disabled they move to a separate vertical Core-themed block immediately to the upper right of the bag, outside the full native grid and above the container; no cells are obscured. Name uses the localized item label; Weight orders the total weight of each stack from heavy to light; Type groups by native item type, then name. Only ordinary player inventory positions move, in row-major order. The entire native hotbar row, all six reserved equipment positions when the sidebar is enabled, equipped items anywhere in the grid, and every valid saved quick-slot coordinate (even empty or temporarily disabled) remain fixed. Sorting never merges stacks, changes item attributes, creates/removes items or sorts a container. A complete permutation is validated before any changes, and the native inventory Changed notification refreshes the UI. Sorting is unavailable during an active drag or craft, and if the required native API cannot be resolved. Manual slot locks and separate stack consolidation are subsequent iterations.
 
 ## Virtual quick slots
 

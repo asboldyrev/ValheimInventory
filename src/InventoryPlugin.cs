@@ -15,9 +15,10 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.24";
+        public const string Version = "0.1.25";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
+        private ConfigEntry<int> sortButtonSize;
         private float nextArrange;
         private bool arrangeFailed;
         private readonly EquipmentArrange arranger = new EquipmentArrange();
@@ -42,6 +43,9 @@ namespace ValheimInventory
             }
             preview = Config.Bind("Inventory", "Equipment layout preview", true);
             arrange = Config.Bind("Inventory", "Arrange equipment", true);
+            sortButtonSize = Config.Bind("Inventory", "Sort button size", InventoryWindowLayout.DefaultSortSize,
+                new ConfigDescription("Sorting button size: 0 = smallest (three buttons and gaps span one cell); 100 = original size.",
+                    new AcceptableValueRange<int>(InventoryWindowLayout.MinSortSize,InventoryWindowLayout.MaxSortSize)));
             BindReservationSetting();
             registration = ModCore.RegisterMod(Guid, "ValheimInventory");
             var section = registration.AddSection(() => ModCore.Translate("Inventory", "Инвентарь", "Inventar"))
@@ -49,6 +53,8 @@ namespace ValheimInventory
             section.AddToggle(preview, () => ModCore.Translate("Equipment and quick-slot panel", "Панель экипировки и быстрых слотов", "Ausrüstung und Schnellplätze"));
             section.AddToggle(arrange, () => ModCore.Translate("Automatically arrange worn equipment", "Автоматически размещать надетую экипировку", "Getragene Ausrüstung automatisch anordnen"));
             section.AddToggle(reserveEquipment, () => ModCore.Translate("Reserve equipment cells", "Резервировать ячейки экипировки", "Ausrüstungsplätze reservieren"));
+            section.AddSlider(sortButtonSize, () => ModCore.Translate("Sort button size", "Размер кнопок сортировки", "Größe der Sortierschaltflächen"),
+                InventoryWindowLayout.MinSortSize, InventoryWindowLayout.MaxSortSize);
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
             view = new EquipmentPreview(m => Logger.LogInfo(m),SortInventory);
             drag = new EquipmentDrag(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
@@ -101,7 +107,7 @@ namespace ValheimInventory
                 if (ModCore.SettingsOpen || Player.m_localPlayer == null)
                     view.Restore();
                 else if (InventoryGui.IsVisible())
-                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots), preview.Value);
+                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots), preview.Value, sortButtonSize.Value);
                 else if (!view.VisualsVisible)
                     view.Restore();
                 // IsVisible can turn false at the start of the game's closing

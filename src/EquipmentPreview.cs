@@ -239,7 +239,7 @@ namespace ValheimInventory
                 else
                 {
                     var label=button.GetComponentInChildren<TextMeshProUGUI>();
-                    if(label!=null) FontSize(label,dy*.20f);
+                    if(label!=null) FontSize(label,Mathf.Min(dy*.20f,geometry.SortSize*.36f));
                 }
             }
             bool hint=hoveredSort>=0 && hoveredSort<sortButtons.Count && canSort;
@@ -250,7 +250,8 @@ namespace ValheimInventory
             if(geometry.ShowEquipment)
             {
                 float width=Mathf.Min(geometry.SortWidth,dx*2.9f);
-                Put(sortHintFrame,(geometry.SortWidth-width)*.5f,0,width,geometry.SortButtonY-dy*.02f);
+                float hintHeight=Mathf.Min(dy*.24f,geometry.SortButtonY-dy*.02f);
+                Put(sortHintFrame,geometry.SortWidth-width,geometry.SortButtonY-hintHeight-dy*.02f,width,hintHeight);
             }
             else
             {
@@ -276,7 +277,7 @@ namespace ValheimInventory
             graphic.enabled=false;
         }
 
-        internal void Tick(Player player, QuickSlots quickSlots,bool canSort,bool showEquipment)
+        internal void Tick(Player player, QuickSlots quickSlots,bool canSort,bool showEquipment,int sortSize)
         {
             var inv=player.GetInventory(); var gui=InventoryGui.instance;
             if (inv==null || gui==null) { Restore(); return; }
@@ -325,7 +326,7 @@ namespace ValheimInventory
                 log($"Unified inventory: {w}x{h}; native controls retained; equipment sidebar {(showEquipment?"visible":"hidden")}.");
             }
             int quickCount=showEquipment?(quickSlots?.Count??0):0;
-            var geometry=new InventoryWindowLayout(w,h,step.x,step.y,a.rect.width,a.rect.height,quickCount,showEquipment);
+            var geometry=new InventoryWindowLayout(w,h,step.x,step.y,a.rect.width,a.rect.height,quickCount,showEquipment,sortSize);
             regular=geometry.RegularCapacity;
             int used=0;
             var boundKeys=quickSlots?.BoundKeys(inv);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.25 — experimental
+- Right-align the inline sorting controls to the last ordinary-grid column, keeping their bottom alignment. Move the hover hint directly above the new control position.
+- Add a shared Sort button size slider (0–100, default 50) for both sidebar modes. At minimum the three buttons and gaps span one native cell; at maximum retain the original 0.1.24 button dimensions. Scale the icon, inter-button gaps and detached toolbar padding together.
+- Add tests for endpoint geometry, right alignment, intermediate values, both sidebar modes and unchanged grid/chest dimensions.
+
 ## 0.1.24 — experimental
 - Keep the themed inventory/container when the equipment and quick-slot sidebar is disabled. Restore all native cells to the main grid, use its full capacity, preserve items and bindings, suppress the separate inventory shortcut fallback, and keep gameplay HUD shortcuts active.
 - Replace textual sorting buttons with three Lucide icons and localized hover hints. Keep the controls in the vacant last-row area with the sidebar on; place them in a separate compact vertical block at the bag's upper right with the sidebar off.
