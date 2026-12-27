@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.24 — experimental
+- Keep the themed inventory/container when the equipment and quick-slot sidebar is disabled. Restore all native cells to the main grid, use its full capacity, preserve items and bindings, suppress the separate inventory shortcut fallback, and keep gameplay HUD shortcuts active.
+- Replace textual sorting buttons with three Lucide icons and localized hover hints. Keep the controls in the vacant last-row area with the sidebar on; place them in a separate compact vertical block at the bag's upper right with the sidebar off.
+- Sort the full ordinary grid when the sidebar is disabled; always protect equipped items, the native hotbar and saved shortcut coordinates. Preserve existing arrangement/reservation enablement semantics.
+- Adopt Lucide as the icon standard; bundle only the needed raster masks, original SVGs and license. Add regression tests for both layouts, toolbar clearance, capacity, chest width and conditional protection.
+
 ## 0.1.23 — experimental
 - Add explicit Name, Weight (heaviest stack first) and Type sorting to the ordinary inventory. Use the existing vacant bottom-row footprint, without changing panel height or container docking.
 - Keep the entire native hotbar, all equipment positions, held/equipped items and all valid saved virtual shortcut coordinates (even empty or inactive) fixed. Validate the entire permutation, notify the native inventory once and revert positions on notification error. No stack merging, new capacity or item metadata changes.

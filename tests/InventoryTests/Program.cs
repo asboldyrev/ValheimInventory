@@ -433,6 +433,39 @@ foreach(int gridWidth in new[]{4,6,8,10})
 }
 Console.WriteLine("Inventory sorting permutation tests passed.");
 
+// Sidebar is a presentation choice, not a second inventory implementation.
+// Both modes use the same main width and native grid pitch.
+foreach(int cols in new[]{4,6,8,10})
+foreach(int rowCount in new[]{3,4,6,9})
+foreach(int countQuick in new[]{0,3,8})
+{
+    const float px=100, py=96, cw=90, ch=86;
+    var on=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,countQuick,true);
+    var off=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,countQuick,false);
+    var grid=new SlotLayout(cols,rowCount);
+    Check(on.RegularCapacity==grid.RegularCapacity && off.RegularCapacity==grid.Capacity,"Full native capacity with sidebar hidden");
+    Check(off.Width==off.GridWidth+2*off.Padding && off.SidebarWidth==0 && off.QuickRows==0 && off.QuickHeight==0,
+        "Hidden sidebar uses ordinary grid only");
+    Check(off.GridWidth==on.GridWidth && off.GridHeight==on.GridHeight && off.BodyHeight==off.GridHeight,
+        "Native grid geometry preserved");
+    Check(ContainerWindowLayout.MainWidth(on)==off.Width && ContainerWindowLayout.MainWidth(off)==off.Width,
+        "Chest width does not include sidebar or detached sort block");
+    Check(on.SortX>=on.Padding+Math.Max(0,cols-6)*px && on.SortX+on.SortWidth<=on.Width-on.Padding+.001f &&
+        on.SortY>=on.Padding+on.HeaderHeight+(rowCount-1)*py && on.SortY+on.SortHeight<=on.Height,
+        "Inline toolbar occupies only last-row vacancy");
+    Check(on.SortButtonX>=0 && on.SortButtonX+3*on.SortSize+2*on.SortGap<=on.SortWidth+.001f,
+        "All three inline icon buttons fit");
+    Check(off.SortX>=off.Width && off.SortY==0 && off.SortButtonX+off.SortSize<=off.SortWidth &&
+        off.SortButtonY+3*off.SortSize+2*off.SortGap<=off.SortHeight+.001f && off.SortHeight<=off.Height,
+        "Detached vertical toolbar sits outside full grid and above chest");
+    var hiddenPins=InventorySortOrder.ProtectedCells(grid,new[]{cols+1},false);
+    Check(hiddenPins.Take(cols).All(x=>x) && hiddenPins[cols+1] &&
+        hiddenPins.Skip(grid.RegularCapacity).All(x=>!x),"Hidden sidebar makes former equipment cells sortable");
+    var shownPins=InventorySortOrder.ProtectedCells(grid,new[]{cols+1},true);
+    Check(shownPins.Skip(grid.RegularCapacity).All(x=>x),"Visible equipment cells stay protected");
+}
+Console.WriteLine("Optional sidebar and sorting toolbar tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

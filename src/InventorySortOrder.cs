@@ -19,11 +19,11 @@ namespace ValheimInventory
     // are -1. No Unity objects, stack merging or changes to item metadata.
     internal static class InventorySortOrder
     {
-        internal static bool[] ProtectedCells(SlotLayout layout,IEnumerable<int> bound)
+        internal static bool[] ProtectedCells(SlotLayout layout,IEnumerable<int> bound,bool reserveEquipment = true)
         {
             var result=new bool[layout.Capacity];
             for(int i=0;i<result.Length;i++)
-                result[i]=i<layout.Width || i>=layout.RegularCapacity;
+                result[i]=i<layout.Width || (reserveEquipment && i>=layout.RegularCapacity);
             foreach(int i in bound??Enumerable.Empty<int>())
                 if(i>=0 && i<result.Length) result[i]=true;
             return result;

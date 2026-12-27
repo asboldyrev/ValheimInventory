@@ -32,11 +32,11 @@ dist = root / "dist"
 dist.mkdir(exist_ok=True)
 out = dist / ("asboldyrev-ValheimInventory-" + manifest["version_number"] + ".zip")
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-    for name in ("manifest.json", "README.md", "LICENSE", "CHANGELOG.md"):
+    for name in ("manifest.json", "README.md", "LICENSE", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md"):
         z.write(root / name, name)
     z.writestr("icon.png", icon)
     z.write(root / "src/bin/Release/net462/ValheimInventory.dll", "plugins/ValheimInventory.dll")
 with zipfile.ZipFile(out) as z:
     assert z.testzip() is None
-    assert set(z.namelist()) == {"manifest.json", "README.md", "LICENSE", "CHANGELOG.md", "icon.png", "plugins/ValheimInventory.dll"}
+    assert set(z.namelist()) == {"manifest.json", "README.md", "LICENSE", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md", "icon.png", "plugins/ValheimInventory.dll"}
 print(out)

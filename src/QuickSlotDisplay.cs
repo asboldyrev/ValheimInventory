@@ -605,12 +605,21 @@ namespace ValheimInventory
             inventory.Root.gameObject.SetActive(true);
             Update(inventory,inv,true);
         }
-        internal void Tick(Player player, RectTransform host)
+        internal void Tick(Player player, RectTransform host,bool showInventory,bool windowVisible)
         {
             var inv=player.GetInventory();
             if (inv==null) { Hide(); return; }
-            if (InventoryGui.IsVisible()) { hud.Remove(); TickInventory(inv,host); }
-            else if (host != null && host.gameObject.activeInHierarchy) { hud.Remove(); } // retain strip during closing
+            if (InventoryGui.IsVisible())
+            {
+                hud.Remove();
+                if (showInventory) TickInventory(inv,host);
+                else inventory.Remove(); // hidden sidebar must not spawn the standalone fallback
+            }
+            else if (windowVisible || (host != null && host.gameObject.activeInHierarchy))
+            {
+                hud.Remove(); // retain the integrated strip during closing, never show gameplay HUD over it
+                if (!showInventory) inventory.Remove();
+            }
             else { inventory.Remove(); TickHud(inv); }
         }
         internal void Hide() { hud.Remove(); inventory.Remove(); }

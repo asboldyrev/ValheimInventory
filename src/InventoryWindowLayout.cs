@@ -2,8 +2,8 @@ using System;
 
 namespace ValheimInventory
 {
-    // Geometry in native grid-parent units. Equipment is always visible;
-    // four shortcuts per row, beneath the native equipment cells.
+    // Geometry in native grid-parent units. The optional sidebar holds
+    // equipment and four shortcuts per row. The main grid is always themed.
     internal sealed class InventoryWindowLayout
     {
         internal const int QuickColumns = 4;
@@ -11,10 +11,15 @@ namespace ValheimInventory
             BodyHeight, ContentWidth, HeaderHeight, Padding, Width, Height,
             QuickTop, QuickSize, QuickStep, QuickRowStep, QuickHeight, SidebarLeft, SidebarWidth,
             ArmorWidth, WeightWidth;
-        internal readonly int QuickRows;
+        internal readonly int QuickRows, RegularCapacity;
+        internal readonly bool ShowEquipment;
+        internal readonly float SortX, SortY, SortWidth, SortHeight, SortSize, SortGap, SortButtonX, SortButtonY;
         internal InventoryWindowLayout(int columns, int rows, float dx, float dy, float cellWidth,
-            float cellHeight, int quickCount)
+            float cellHeight, int quickCount, bool showEquipment = true)
         {
+            ShowEquipment = showEquipment;
+            RegularCapacity = columns * rows - (showEquipment ? SlotLayout.EquipmentCount : 0);
+            if (!showEquipment) quickCount = 0;
             Padding = dx * .14f;
             HeaderHeight = dy * .57f;
             GridWidth = (columns - 1) * dx + cellWidth;
@@ -28,16 +33,41 @@ namespace ValheimInventory
             QuickRows = quickCount <= 0 ? 0 : (quickCount + QuickColumns - 1) / QuickColumns;
             float equipWidth = dx + cellWidth;
             float quickWidth = quickCount > 0 ? (Math.Min(QuickColumns,quickCount)-1)*dx+QuickSize : 0f;
-            SidebarWidth = Math.Max(equipWidth,quickWidth);
+            SidebarWidth = showEquipment ? Math.Max(equipWidth,quickWidth) : 0;
             EquipmentLeft = SidebarLeft+(SidebarWidth-equipWidth)*.5f;
             float equipmentHeight = 2*EquipmentStep+cellHeight;
             // Relative to the full window top, including its compact title row.
             QuickTop = Padding+HeaderHeight+equipmentHeight+dy*.32f;
             QuickHeight = QuickRows > 0 ? (QuickRows-1)*QuickRowStep+QuickSize+dy*.35f : 0;
-            BodyHeight = Math.Max(GridHeight,equipmentHeight+(QuickRows>0 ? dy*.32f+QuickHeight : 0));
-            ContentWidth = SidebarLeft+SidebarWidth;
+            BodyHeight = showEquipment ? Math.Max(GridHeight,equipmentHeight+(QuickRows>0 ? dy*.32f+QuickHeight : 0)) : GridHeight;
+            ContentWidth = showEquipment ? SidebarLeft+SidebarWidth : GridWidth;
             Width = ContentWidth+2*Padding;
             Height = HeaderHeight+BodyHeight+2*Padding;
+
+            SortGap = dx*.10f;
+            SortSize = Math.Min(dx*.72f,cellHeight*.70f);
+            if (showEquipment)
+            {
+                // The last six native cells are represented in the sidebar;
+                // use their vacant last-row footprint, not actual storage.
+                int blankStart = Math.Max(0,columns-SlotLayout.EquipmentCount);
+                SortX = Padding+blankStart*dx;
+                SortY = Padding+HeaderHeight+(rows-1)*dy;
+                SortWidth = GridWidth-blankStart*dx;
+                SortHeight = cellHeight;
+                SortButtonX = (SortWidth-3*SortSize-2*SortGap)*.5f;
+                SortButtonY = SortHeight-SortSize;
+            }
+            else
+            {
+                // A compact independent vertical toolbar aligned to the top
+                // of the bag. It never occupies storage or chest space.
+                SortX = Width+SortGap;
+                SortY = 0;
+                SortWidth = SortSize+2*Padding;
+                SortHeight = 3*SortSize+2*SortGap+2*Padding;
+                SortButtonX = SortButtonY = Padding;
+            }
         }
 
         internal static float WeightFraction(float current, float maximum)

@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.23";
+        public const string Version = "0.1.24";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private float nextArrange;
@@ -46,7 +46,7 @@ namespace ValheimInventory
             registration = ModCore.RegisterMod(Guid, "ValheimInventory");
             var section = registration.AddSection(() => ModCore.Translate("Inventory", "Инвентарь", "Inventar"))
                 ;
-            section.AddToggle(preview, () => ModCore.Translate("Equipment panel", "Панель экипировки", "Ausrüstung"));
+            section.AddToggle(preview, () => ModCore.Translate("Equipment and quick-slot panel", "Панель экипировки и быстрых слотов", "Ausrüstung und Schnellplätze"));
             section.AddToggle(arrange, () => ModCore.Translate("Automatically arrange worn equipment", "Автоматически размещать надетую экипировку", "Getragene Ausrüstung automatisch anordnen"));
             section.AddToggle(reserveEquipment, () => ModCore.Translate("Reserve equipment cells", "Резервировать ячейки экипировки", "Ausrüstungsplätze reservieren"));
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
@@ -98,10 +98,10 @@ namespace ValheimInventory
             }
             try
             {
-                if (!preview.Value || ModCore.SettingsOpen || Player.m_localPlayer == null)
+                if (ModCore.SettingsOpen || Player.m_localPlayer == null)
                     view.Restore();
                 else if (InventoryGui.IsVisible())
-                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots));
+                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots), preview.Value);
                 else if (!view.VisualsVisible)
                     view.Restore();
                 // IsVisible can turn false at the start of the game's closing
@@ -118,18 +118,18 @@ namespace ValheimInventory
 
         private void SortInventory(InventorySortMode mode)
         {
-            if(!isActiveAndEnabled || failed || !preview.Value || view==null || !view.Active) return;
-            sorter?.Sort(Player.m_localPlayer,quickSlots,mode);
+            if(!isActiveAndEnabled || failed || view==null || !view.Active) return;
+            sorter?.Sort(Player.m_localPlayer,quickSlots,mode,preview.Value);
         }
 
         private void TickQuickSlots()
         {
             if (quickSlots == null || quickViewFailed) return;
-            try { quickSlots.Tick(view?.QuickHost); }
+            try { quickSlots.Tick(view?.QuickHost,preview.Value,view?.VisualsVisible==true); }
             catch (Exception e) { quickViewFailed = true; quickSlots.Hide(); Logger.LogWarning("Quick slot display disabled: " + e); }
         }
 
         private void OnDisable() { view?.Restore(); quickSlots?.Hide(); }
-        private void OnDestroy() { quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Restore(); registration?.Dispose(); }
+        private void OnDestroy() { quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
     }
 }

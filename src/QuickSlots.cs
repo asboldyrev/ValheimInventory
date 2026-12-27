@@ -25,7 +25,7 @@ namespace ValheimInventory
         private readonly MethodInfo use, cancelDrag;
         private bool reportedError;
         private float nextDisplay;
-        private bool lastInventoryVisible;
+        private bool lastInventoryVisible, lastShowInventory;
         private int lastCount;
         private RectTransform lastHost;
         internal int Count => QuickSlotBinding.Count(count.Value);
@@ -188,16 +188,16 @@ namespace ValheimInventory
             log("Quick slots: HUD layout " + layout + ".");
         }
 
-        internal void Tick(RectTransform inventoryHost = null)
+        internal void Tick(RectTransform inventoryHost = null,bool showInventory = true,bool windowVisible = false)
         {
             var player = Player.m_localPlayer;
             if (player == null || player.IsDead() || Count == 0 || ModCore.SettingsOpen)
             { display.Hide(); return; }
-            bool visible = InventoryGui.IsVisible() || (inventoryHost != null && inventoryHost.gameObject.activeInHierarchy);
-            if (Time.realtimeSinceStartup < nextDisplay && lastInventoryVisible == visible && lastCount == Count && ReferenceEquals(lastHost, inventoryHost)) return;
+            bool visible = InventoryGui.IsVisible() || windowVisible || (inventoryHost != null && inventoryHost.gameObject.activeInHierarchy);
+            if (Time.realtimeSinceStartup < nextDisplay && lastInventoryVisible == visible && lastShowInventory == showInventory && lastCount == Count && ReferenceEquals(lastHost, inventoryHost)) return;
             nextDisplay = Time.realtimeSinceStartup + .10f;
-            lastInventoryVisible = visible; lastCount = Count; lastHost = inventoryHost;
-            display.Tick(player, inventoryHost);
+            lastInventoryVisible = visible; lastShowInventory = showInventory; lastCount = Count; lastHost = inventoryHost;
+            display.Tick(player, inventoryHost,showInventory,windowVisible);
         }
         internal void Hide() => display.Hide();
         public void Dispose() => display.Dispose();

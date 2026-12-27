@@ -32,8 +32,12 @@ namespace ValheimInventory
         private readonly Dictionary<Graphic,bool> hiddenStats = new Dictionary<Graphic,bool>();
         private readonly Action<string> log;
         private readonly Action<InventorySortMode> sort;
-        private TextMeshProUGUI sortHeading;
+        private readonly SortIcons sortIcons=new SortIcons();
+        private RectTransform sortHost, sortBackground, sortHintFrame;
+        private TextMeshProUGUI sortHint;
+        private int hoveredSort=-1;
         private readonly List<Button> sortButtons=new List<Button>();
+        private readonly List<Image> sortGlyphs=new List<Image>();
         private readonly ContainerPreview container;
         private bool containerFailed;
         private RectTransform first, panel, equipmentHeading, quickHost, weightTrack, weightFill, armorCard, weightCard;
@@ -154,11 +158,16 @@ namespace ValheimInventory
             Ui.Stretch(rule,0,0,0,0);
             quickHeading=Text(panel,TextRole.Caption,Tone.Muted,TextAlignmentOptions.MidlineLeft,true);
             quickHost=Ui.Node(panel,"QuickSlots");
-            sortHeading=Text(panel,TextRole.Caption,Tone.Muted,TextAlignmentOptions.MidlineLeft,true);
-            Ui.Set(sortHeading,ModCore.Translate("Sort inventory","Сортировка","Inventar sortieren"));
-            sortButtons.Add(u.Button(panel,ModCore.Translate("Name","Имя","Name"),()=>sort(InventorySortMode.Name)));
-            sortButtons.Add(u.Button(panel,ModCore.Translate("Weight","Вес","Gewicht"),()=>sort(InventorySortMode.Weight)));
-            sortButtons.Add(u.Button(panel,ModCore.Translate("Type","Тип","Typ"),()=>sort(InventorySortMode.Category)));
+            sortHost=Ui.Node(panel,"Sort toolbar");
+            sortBackground=InventoryCellSkin.OpaqueWindow(sortHost,"Detached sort frame");
+            Ui.Stretch(sortBackground);
+            CreateSortButton(InventorySortMode.Name,"A-Z");
+            CreateSortButton(InventorySortMode.Weight,"kg");
+            CreateSortButton(InventorySortMode.Category,"≡");
+            sortHintFrame=InventoryCellSkin.OpaqueWindow(sortHost,"Sort tooltip");
+            sortHint=Text(sortHintFrame,TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
+            Ui.Stretch(sortHint.rectTransform,3,1,3,1);
+            sortHintFrame.gameObject.SetActive(false);
             for (int i=0;i<cells.Count;i++) CreateCell(cells[i],elements[i],i);
             var playerRoot=TransformOf(Read(gui,"m_player"));
             nativeBackground=playerRoot?.Find("Bkg")?.GetComponent<Image>();
@@ -166,6 +175,88 @@ namespace ValheimInventory
             {
                 originalBackground=nativeBackground.color;
                 var color=originalBackground; color.a=0; nativeBackground.color=color;
+            }
+        }
+
+        private void CreateSortButton(InventorySortMode mode,string fallback)
+        {
+            Sprite icon=null;
+            try { icon=sortIcons.Get(mode); }
+            catch(Exception e) { log("Lucide icon unavailable: "+e.Message); }
+            // The same Core button surface in either layout. Only the glyph
+            // changes, and its tint is supplied by the active Core theme.
+            var button=ModCore.UI.Button(sortHost,icon!=null?"":fallback,()=>sort(mode));
+            var index=sortButtons.Count;
+            button.gameObject.name="Sort "+mode;
+            sortButtons.Add(button);
+            Image glyph=null;
+            if(icon!=null)
+            {
+                glyph=Ui.Node(button.transform,"Lucide glyph").gameObject.AddComponent<Image>();
+                glyph.sprite=icon;
+                glyph.raycastTarget=false;
+                glyph.preserveAspect=true;
+            }
+            sortGlyphs.Add(glyph);
+            var hover=button.gameObject.AddComponent<SortButtonHover>();
+            hover.Changed=inside=>
+            {
+                if(inside) hoveredSort=index;
+                else if(hoveredSort==index) hoveredSort=-1;
+            };
+        }
+
+        private string SortDescription(int index)
+        {
+            switch(index)
+            {
+                case 0: return ModCore.Translate("Sort by name","По имени","Nach Name");
+                case 1: return ModCore.Translate("Heaviest first","Сначала тяжёлые","Schwerste zuerst");
+                default: return ModCore.Translate("Sort by item type","По типу предмета","Nach Gegenstandstyp");
+            }
+        }
+
+        private void LayoutSort(InventoryWindowLayout geometry,float dx,float dy,bool canSort)
+        {
+            Put(sortHost,geometry.SortX,geometry.SortY,geometry.SortWidth,geometry.SortHeight);
+            sortBackground.gameObject.SetActive(!geometry.ShowEquipment);
+            var center=new Vector2(.5f,.5f);
+            for(int i=0;i<sortButtons.Count;i++)
+            {
+                var button=sortButtons[i];
+                float step=geometry.SortSize+geometry.SortGap;
+                float x=geometry.SortButtonX+(geometry.ShowEquipment?i*step:0);
+                float y=geometry.SortButtonY+(geometry.ShowEquipment?0:i*step);
+                Put((RectTransform)button.transform,x,y,geometry.SortSize,geometry.SortSize);
+                button.interactable=canSort;
+                var icon=sortGlyphs[i];
+                if(icon!=null)
+                {
+                    float size=geometry.SortSize*.68f;
+                    Ui.Place(icon.rectTransform,center,center,0,0,size,size);
+                    icon.color=ModCore.UI.C(canSort?Tone.Ink:Tone.Muted);
+                }
+                else
+                {
+                    var label=button.GetComponentInChildren<TextMeshProUGUI>();
+                    if(label!=null) FontSize(label,dy*.20f);
+                }
+            }
+            bool hint=hoveredSort>=0 && hoveredSort<sortButtons.Count && canSort;
+            sortHintFrame.gameObject.SetActive(hint);
+            if(!hint) return;
+            Ui.Set(sortHint,SortDescription(hoveredSort));
+            FontSize(sortHint,dy*.17f);
+            if(geometry.ShowEquipment)
+            {
+                float width=Mathf.Min(geometry.SortWidth,dx*2.9f);
+                Put(sortHintFrame,(geometry.SortWidth-width)*.5f,0,width,geometry.SortButtonY-dy*.02f);
+            }
+            else
+            {
+                float y=geometry.SortButtonY+hoveredSort*(geometry.SortSize+geometry.SortGap);
+                Put(sortHintFrame,geometry.SortWidth+dx*.06f,y+(geometry.SortSize-dy*.36f)*.5f,
+                    dx*2.9f,dy*.36f);
             }
         }
 
@@ -185,7 +276,7 @@ namespace ValheimInventory
             graphic.enabled=false;
         }
 
-        internal void Tick(Player player, QuickSlots quickSlots,bool canSort)
+        internal void Tick(Player player, QuickSlots quickSlots,bool canSort,bool showEquipment)
         {
             var inv=player.GetInventory(); var gui=InventoryGui.instance;
             if (inv==null || gui==null) { Restore(); return; }
@@ -224,7 +315,6 @@ namespace ValheimInventory
                         Vector2.Distance(r.anchoredPosition,origin+new Vector2(i%w*step.x,-(i/w)*step.y))>3f) return;
                 }
                 activeGrid=grid; first=a; parent=p; width=w; rows=h; pitch=step;
-                regular=new SlotLayout(w,h).RegularCapacity;
                 revision=ModCore.Revision;
                 for (int i=0;i<elements.Count;i++)
                 {
@@ -232,8 +322,11 @@ namespace ValheimInventory
                     cells.Add(new Cell { Rect=r, Original=r.anchoredPosition, Target=r.anchoredPosition });
                 }
                 CreateWindow(gui,elements);
-                log($"Unified inventory: {w}x{h}; {regular} regular + 6 equipment cells; native controls retained.");
+                log($"Unified inventory: {w}x{h}; native controls retained; equipment sidebar {(showEquipment?"visible":"hidden")}.");
             }
+            int quickCount=showEquipment?(quickSlots?.Count??0):0;
+            var geometry=new InventoryWindowLayout(w,h,step.x,step.y,a.rect.width,a.rect.height,quickCount,showEquipment);
+            regular=geometry.RegularCapacity;
             int used=0;
             var boundKeys=quickSlots?.BoundKeys(inv);
             for (int i=0;i<cells.Count;i++)
@@ -249,8 +342,6 @@ namespace ValheimInventory
                 cell.Skin.Set(i<regular && boundKeys!=null && boundKeys.ContainsKey(i),
                     item!=null && (player.IsItemEquiped(item) || item.m_equipped));
             }
-            int quickCount=quickSlots?.Count??0;
-            var geometry=new InventoryWindowLayout(w,h,step.x,step.y,a.rect.width,a.rect.height,quickCount);
             // Start from the original ordinary grid. Only move down when the new
             // header would otherwise extend above the root canvas.
             var local=a.localPosition;
@@ -312,10 +403,15 @@ namespace ValheimInventory
                 HideStat(gui,"Weight","m_weight");
             }
             else weightCard.gameObject.SetActive(false);
-            FontSize(equipTitle,dy*.19f);
-            Put(equipTitle.rectTransform,pad+geometry.SidebarLeft,pad,geometry.SidebarWidth,dy*.42f);
-            Ui.Set(equipTitle,ModCore.Translate("Equipment","Экипировка","Ausrüstung"));
-            Put(equipmentHeading,pad+geometry.GridWidth+dx*.20f,geometry.HeaderHeight+pad,1,geometry.BodyHeight);
+            equipTitle.gameObject.SetActive(showEquipment);
+            equipmentHeading.gameObject.SetActive(showEquipment);
+            if(showEquipment)
+            {
+                FontSize(equipTitle,dy*.19f);
+                Put(equipTitle.rectTransform,pad+geometry.SidebarLeft,pad,geometry.SidebarWidth,dy*.42f);
+                Ui.Set(equipTitle,ModCore.Translate("Equipment","Экипировка","Ausrüstung"));
+                Put(equipmentHeading,pad+geometry.GridWidth+dx*.20f,geometry.HeaderHeight+pad,1,geometry.BodyHeight);
+            }
             for (int i=0;i<cells.Count;i++)
             {
                 var cell=cells[i];
@@ -337,26 +433,7 @@ namespace ValheimInventory
                 Ui.Set(quickHeading,ModCore.Translate("Quick slots","Быстрые слоты","Schnellplätze"));
                 Put(quickHost,pad+geometry.SidebarLeft,geometry.QuickTop,geometry.SidebarWidth,geometry.QuickHeight);
             }
-            // The six native equipment cells have moved to the sidebar.
-            // Use only their vacant bottom-row footprint; no extra header
-            // height, inventory/chest shift or overlap with real cells.
-            int blankStart=Math.Max(0,w-SlotLayout.EquipmentCount);
-            float sortX=pad+blankStart*dx;
-            float sortY=pad+geometry.HeaderHeight+(h-1)*dy;
-            float sortW=geometry.GridWidth-blankStart*dx;
-            float sortH=a.rect.height;
-            FontSize(sortHeading,dy*.19f);
-            Put(sortHeading.rectTransform,sortX,sortY,sortW,sortH*.33f);
-            float buttonGap=dx*.09f;
-            float buttonW=(sortW-2*buttonGap)/3;
-            for(int i=0;i<sortButtons.Count;i++)
-            {
-                var button=sortButtons[i];
-                Put((RectTransform)button.transform,sortX+i*(buttonW+buttonGap),sortY+sortH*.38f,buttonW,sortH*.56f);
-                button.interactable=canSort;
-                var label=button.GetComponentInChildren<TextMeshProUGUI>();
-                if(label!=null) FontSize(label,dy*.21f);
-            }
+            LayoutSort(geometry,dx,dy,canSort);
             if (!containerFailed)
             {
                 try { container.Tick(gui,panel,geometry,dx,dy); }
@@ -374,6 +451,8 @@ namespace ValheimInventory
             node.gameObject.SetActive(false); UnityEngine.Object.Destroy(node.gameObject);
         }
 
+        internal void Dispose() { Restore(); sortIcons.Dispose(); }
+
         internal void Restore()
         {
             container.Restore();
@@ -389,7 +468,9 @@ namespace ValheimInventory
             if (nativeBackground!=null) nativeBackground.color=originalBackground;
             nativeBackground=null;
             DestroyNode(panel);
-            panel=null; quickHost=null; first=null; activeGrid=null; cells.Clear(); sortButtons.Clear(); sortHeading=null;
+            panel=null; quickHost=null; first=null; activeGrid=null; cells.Clear();
+            sortButtons.Clear(); sortGlyphs.Clear(); hoveredSort=-1;
+            sortHost=null; sortBackground=null; sortHintFrame=null; sortHint=null;
         }
     }
 }
