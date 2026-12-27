@@ -29,7 +29,7 @@ namespace ValheimInventory
         private RectTransform scrollContent;
 
         internal CraftingPreview(Action<string> log) { this.log=log; }
-        internal bool VisualsVisible => root!=null && root.gameObject.activeInHierarchy;
+        internal bool VisualsVisible => (root!=null && root.gameObject.activeInHierarchy) || (info!=null && info.gameObject.activeInHierarchy);
         private static RectTransform Rect(object value)=>EquipmentPreview.TransformOf(value) as RectTransform;
         private static RectTransform Child(Transform parent,string name)=>parent!=null?parent.Find(name) as RectTransform:null;
         private static object Read(object value,string name)
@@ -311,10 +311,10 @@ namespace ValheimInventory
             {
                 // A native rebuild may already have written a new content
                 // height. Never overwrite that new geometry with a stale one.
-                if(list!=null && Mathf.Abs(list.rect.height-appliedListHeight)<.1f)
-                    Height(list,oldListHeight);
+                bool restoreList=list!=null && Mathf.Abs(list.rect.height-appliedListHeight)<.1f;
                 if(scrollContent!=null && scrollContent!=list && Mathf.Abs(scrollContent.rect.height-appliedContentHeight)<.1f)
                     Height(scrollContent,oldContentHeight);
+                if(restoreList)Height(list,oldListHeight);
             }
             gridApplied=false;scrollContent=null;width=-1;viewportWidth=-1;
         }
@@ -338,7 +338,7 @@ namespace ValheimInventory
             applied=mode;
             foreach(var r in recipeRows)if(r!=null)rows.Add(new Row(r));
             viewportWidth=available;
-            if(mode!=CraftRecipeView.Grid || scroll==null || rows.Count==0)return;
+            if(mode!=CraftRecipeView.Grid || scroll==null || rows.Count==0 || list.GetComponent<LayoutGroup>()!=null)return;
             available=UsableWidth(recipeRows);
             viewportWidth=available;
             if(rows[0].Rect.rect.width>=24)available=Mathf.Min(available,rows[0].Rect.rect.width-2);
