@@ -582,24 +582,70 @@ Console.WriteLine("Sorting button size and alignment tests passed.");
 Console.WriteLine("Stack consolidation priority and conservation tests passed.");
 
 {
-    var identity=StackIdentity.Resolve(typeof(MergeMock));
-    Check(identity!=null && StackIdentity.Resolve(typeof(MockItem))==null,"Resolve only known identity shape");
-    var shared=new object();
-    var prefab=new object();
-    var first=new MergeMock {m_shared=shared,m_dropPrefab=prefab,m_stack=3,m_gridPos=0};
-    var second=new MergeMock {m_shared=shared,m_dropPrefab=prefab,m_stack=8,m_gridPos=8};
+    string PrefabName(object p)=>(p as MergePrefab)?.Name;
+    var identity=StackIdentity.Resolve(typeof(MergeMock),PrefabName);
+    Check(identity!=null && StackIdentity.Resolve(typeof(MockItem),PrefabName)==null,"Resolve only known identity shape");
+    var first=new MergeMock {m_stack=3,m_gridPos=0};
+    var second=new MergeMock {m_stack=8,m_gridPos=8};
     first.m_customData["a"]="1"; first.m_customData["b"]="2";
     second.m_customData["b"]="2"; second.m_customData["a"]="1";
-    Check(identity.Compatible(first,second),"Different quantities, positions and dictionary order allowed");
-    second.m_quality=2; Check(!identity.Compatible(first,second),"Different quality blocked"); second.m_quality=1;
-    second.m_worldLevel=1; Check(!identity.Compatible(first,second),"Different world level blocked"); second.m_worldLevel=0;
-    second.m_variant=1; Check(!identity.Compatible(first,second),"Different variants blocked"); second.m_variant=0;
-    second.m_durability=50; Check(!identity.Compatible(first,second),"Different durability blocked"); second.m_durability=100;
-    second.m_customData["a"]="3"; Check(!identity.Compatible(first,second),"Different custom data blocked"); second.m_customData["a"]="1";
-    second.m_crafterName="other"; Check(!identity.Compatible(first,second),"Different crafter blocked"); second.m_crafterName="";
-    second.m_unknown=new object(); Check(!identity.Compatible(first,second),"Unknown reference mismatch blocked"); second.m_unknown=null;
-    second.m_dropPrefab=new object(); Check(!identity.Compatible(first,second),"Different prefab blocked"); second.m_dropPrefab=prefab;
-    Check(identity.Compatible(first,second),"Equivalent metadata after reset");
+    second.m_unknown=new object(); second.m_lastAttackTime=123;
+    second.m_dropPrefab=new MergePrefab{Name="Wood(Clone)"};
+    Check(!ReferenceEquals(first.m_shared,second.m_shared) && !ReferenceEquals(first.m_dropPrefab,second.m_dropPrefab) &&
+        identity.Compatible(first,second),"Independent shared/prefab references, transient state, quantity, position and dictionary order allowed");
+    second.m_quality=2; Check(identity.Mismatch(first,second)=="m_quality","Different quality blocked"); second.m_quality=1;
+    second.m_worldLevel=1; Check(identity.Mismatch(first,second)=="m_worldLevel","Different world level blocked"); second.m_worldLevel=0;
+    second.m_variant=1; Check(identity.Mismatch(first,second)=="m_variant","Different variants blocked"); second.m_variant=0;
+    second.m_durability=50; Check(identity.Compatible(first,second),"Irrelevant durability of resources ignored");
+    first.m_shared.m_useDurability=true; second.m_shared.m_useDurability=true;
+    Check(identity.Mismatch(first,second)=="durability","Different meaningful durability blocked"); second.m_durability=100;
+    second.m_shared.m_useDurability=false; Check(identity.Mismatch(first,second)=="durability mode","Different durability modes blocked");
+    first.m_shared.m_useDurability=false;
+    second.m_customData["a"]="3"; Check(identity.Mismatch(first,second)=="custom data","Different custom data blocked"); second.m_customData["a"]="1";
+    second.m_crafterName="other"; Check(identity.Mismatch(first,second)=="crafter name","Different crafter blocked"); second.m_crafterName=null;
+    second.m_crafterID=123; Check(identity.Mismatch(first,second)=="m_crafterID","Different crafter ID blocked"); second.m_crafterID=0;
+    second.m_dropPrefab=new MergePrefab{Name="FineWood"}; Check(identity.Mismatch(first,second)=="prefab name","Different prefab blocked");
+    second.m_dropPrefab=null; Check(identity.Compatible(first,second),"Missing prefab reference uses shared item name");
+    second.m_dropPrefab=new MergePrefab{Name="Wood"};
+    second.m_shared.m_name="$item_finewood"; Check(identity.Mismatch(first,second)=="item name","Different item name blocked");
+    second.m_shared.m_name="$item_wood";
+    Check(identity.Compatible(first,second),"Equivalent metadata after reset, including null/empty crafter name");
+    Check(identity.Compatible(new MergeMock{m_customData=null},new MergeMock()),"Null and empty custom data equivalent");
+
+    // Reproduce reported wood stacks: same initial split, then a different
+    // stack from the chest (different shared/prefab objects and runtime state).
+    var grid=new SlotLayout(8,6);
+    var roles=StackConsolidation.Roles(grid,new[]{15},true);
+    int hotbar=7,quick=15,ordinary=31,other=39;
+    var wood=new MergeMock[grid.Capacity];
+    wood[hotbar]=new MergeMock{m_stack=25};
+    wood[quick]=new MergeMock{m_stack=13,m_shared=wood[hotbar].m_shared,m_dropPrefab=wood[hotbar].m_dropPrefab};
+    wood[ordinary]=new MergeMock{m_stack=12,m_shared=wood[hotbar].m_shared,m_dropPrefab=wood[hotbar].m_dropPrefab};
+    var counts=wood.Select(i=>i?.m_stack??0).ToArray();
+    var limits=Enumerable.Repeat(50,grid.Capacity).ToArray();
+    bool Match(int a,int b)=>identity.Compatible(wood[a],wood[b]);
+    Check(StackConsolidation.TryPlan(counts,limits,roles,Match,out var step1) &&
+        step1[hotbar]==37 && step1[quick]==13 && step1[ordinary]==0,"Reported first split fills hotbar");
+    wood[ordinary]=new MergeMock{m_stack=25,m_durability=0,m_lastAttackTime=12,m_unknown=new object(),m_crafterName=null};
+    step1[ordinary]=25;
+    Check(StackConsolidation.TryPlan(step1,limits,roles,Match,out var step2) &&
+        step2[hotbar]==50 && step2[quick]==25 && step2[ordinary]==0 && step2.Sum()==75,
+        "Reported second independent stack fills hotbar then quick slot, donor removed");
+    wood[other]=new MergeMock{m_stack=25,m_durability=0};
+    step2[other]=25;
+    Check(StackConsolidation.TryPlan(step2,limits,roles,Match,out var step3) &&
+        step3[hotbar]==50 && step3[quick]==50 && step3[ordinary]==0 && step3[other]==0 && step3.Sum()==100,
+        "Remaining half fills quick slot without moving either protected stack");
+    // The failed previous experiment left two protected partial stacks and
+    // two ordinary half stacks. One click must fill both protected stacks.
+    var original=new int[grid.Capacity];
+    original[hotbar]=37; original[quick]=13; original[ordinary]=25; original[other]=25;
+    Check(StackConsolidation.TryPlan(original,limits,roles,Match,out var repaired) &&
+        repaired[hotbar]==50 && repaired[quick]==50 && repaired[ordinary]==0 && repaired[other]==0,
+        "Reported two-donor failure also repaired in a single click");
+    original[ordinary]=original[other]=0;
+    Check(StackConsolidation.TryPlan(original,limits,roles,Match,out var protectedOnly) &&
+        protectedOnly.SequenceEqual(original),"Protected stacks cannot drain each other");
 
     var third=new MergeMock{m_stack=4,m_gridPos=9};
     var live=new List<MergeMock>{first,second,third};
@@ -664,9 +710,21 @@ sealed class UnknownChanged
 
 sealed class MergeMock
 {
-    public object m_shared,m_dropPrefab,m_unknown;
+    public MergeShared m_shared=new MergeShared();
+    public MergePrefab m_dropPrefab=new MergePrefab();
+    public object m_unknown;
     public int m_stack,m_gridPos,m_quality=1,m_worldLevel,m_variant;
-    public float m_durability=100;
+    public float m_durability=100,m_lastAttackTime;
+    public long m_crafterID;
     public string m_crafterName="";
     public Dictionary<string,string> m_customData=new Dictionary<string,string>();
+}
+sealed class MergeShared
+{
+    public string m_name="$item_wood";
+    public bool m_useDurability;
+}
+sealed class MergePrefab
+{
+    public string Name="Wood";
 }

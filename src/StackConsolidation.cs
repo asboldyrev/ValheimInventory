@@ -73,49 +73,81 @@ namespace ValheimInventory
         }
     }
 
-    // Conservative identity check: stricter than the game's normal
-    // name/quality/world-level matching. Require every remaining ItemData
-    // field to agree so no metadata is silently discarded. Unknown reference
-    // fields are only compatible if they share the exact same object.
+    // Independently created ItemData records may refer to different runtime
+    // objects and contain different transient state. Match stable item identity
+    // and preserve meaningful per-stack metadata rather than object identity.
     internal sealed class StackIdentity
     {
+        private const BindingFlags Flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
         private readonly Type type;
-        private readonly FieldInfo[] fields;
-        private StackIdentity(Type type,FieldInfo[] fields) { this.type=type; this.fields=fields; }
+        private readonly Dictionary<string,FieldInfo> fields;
+        private readonly FieldInfo name,usesDurability;
+        private readonly Func<object,string> prefabName;
+        private StackIdentity(Type type,Dictionary<string,FieldInfo> fields,FieldInfo name,
+            FieldInfo usesDurability,Func<object,string> prefabName)
+        { this.type=type; this.fields=fields; this.name=name; this.usesDurability=usesDurability; this.prefabName=prefabName; }
 
-        internal static StackIdentity Resolve(Type type)
+        internal static StackIdentity Resolve(Type type,Func<object,string> prefabName)
         {
-            if(type==null) return null;
-            const BindingFlags flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.DeclaredOnly;
-            var fields=new List<FieldInfo>();
-            for(Type t=type;t!=null;t=t.BaseType) fields.AddRange(t.GetFields(flags));
-            // Modern Valheim stacks distinguish world level. If any expected
-            // identity field has changed, don't guess at compatibility.
-            foreach(string name in new[]{"m_shared","m_quality","m_worldLevel","m_stack","m_gridPos"})
-                if(fields.Count(f=>f.Name==name)!=1) return null;
-            return new StackIdentity(type,fields.Where(f=>f.Name!="m_stack" && f.Name!="m_gridPos").ToArray());
+            if(type==null || prefabName==null) return null;
+            var fields=new Dictionary<string,FieldInfo>();
+            foreach(string field in new[]{"m_shared","m_dropPrefab","m_quality","m_worldLevel","m_variant",
+                "m_durability","m_crafterID","m_crafterName","m_customData","m_stack","m_gridPos"})
+            {
+                var info=type.GetField(field,Flags);
+                if(info==null) return null;
+                fields.Add(field,info);
+            }
+            var shared=fields["m_shared"].FieldType;
+            var name=shared.GetField("m_name",Flags);
+            var usesDurability=shared.GetField("m_useDurability",Flags);
+            if(name==null || name.FieldType!=typeof(string) ||
+                usesDurability==null || usesDurability.FieldType!=typeof(bool) ||
+                !typeof(IDictionary<string,string>).IsAssignableFrom(fields["m_customData"].FieldType)) return null;
+            return new StackIdentity(type,fields,name,usesDurability,prefabName);
         }
 
-        internal bool Compatible(object a,object b)
+        private object Value(object item,string field)=>fields[field].GetValue(item);
+        private static string Normalize(string value)=>value??"";
+        private static string PrefabKey(string value)
         {
-            if(a==null || b==null || a.GetType()!=type || b.GetType()!=type || ReferenceEquals(a,b)) return false;
-            foreach(var field in fields)
-            {
-                object left=field.GetValue(a),right=field.GetValue(b);
-                if(ReferenceEquals(left,right)) continue;
-                if(left==null || right==null) return false;
-                if(left is IDictionary<string,string> ld && right is IDictionary<string,string> rd)
-                {
-                    if(ld.Count!=rd.Count || !ld.OrderBy(p=>p.Key,StringComparer.Ordinal)
-                        .SequenceEqual(rd.OrderBy(p=>p.Key,StringComparer.Ordinal))) return false;
-                }
-                else if(field.FieldType.IsValueType || left is string)
-                {
-                    if(!Equals(left,right)) return false;
-                }
-                else return false;
-            }
-            return true;
+            const string clone="(Clone)";
+            value=Normalize(value);
+            return value.EndsWith(clone,StringComparison.Ordinal)?value.Substring(0,value.Length-clone.Length).TrimEnd():value;
+        }
+
+        private static bool SameData(IDictionary<string,string> a,IDictionary<string,string> b)
+        {
+            if(ReferenceEquals(a,b)) return true;
+            if((a?.Count??0)!=(b?.Count??0)) return false;
+            if((a?.Count??0)==0) return true;
+            return a.OrderBy(p=>p.Key,StringComparer.Ordinal).SequenceEqual(b.OrderBy(p=>p.Key,StringComparer.Ordinal));
+        }
+
+        internal bool Compatible(object a,object b)=>Mismatch(a,b)==null;
+
+        // A non-null reason also supports diagnostics for apparently identical items.
+        // Never log values of custom data or crafter names.
+        internal string Mismatch(object a,object b)
+        {
+            if(a==null || b==null || a.GetType()!=type || b.GetType()!=type || ReferenceEquals(a,b)) return "invalid records";
+            var left=Value(a,"m_shared"); var right=Value(b,"m_shared");
+            if(left==null || right==null) return "missing shared data";
+            var itemName=name.GetValue(left) as string;
+            if(string.IsNullOrEmpty(itemName) || !string.Equals(itemName,name.GetValue(right) as string,StringComparison.Ordinal))
+                return "item name";
+            string pa=PrefabKey(prefabName(Value(a,"m_dropPrefab"))),pb=PrefabKey(prefabName(Value(b,"m_dropPrefab")));
+            if(pa.Length>0 && pb.Length>0 && !string.Equals(pa,pb,StringComparison.Ordinal)) return "prefab name";
+            foreach(string field in new[]{"m_quality","m_worldLevel","m_variant","m_crafterID"})
+                if(!Equals(Value(a,field),Value(b,field))) return field;
+            if(!string.Equals(Normalize(Value(a,"m_crafterName") as string),Normalize(Value(b,"m_crafterName") as string),
+                StringComparison.Ordinal)) return "crafter name";
+            bool durable=(bool)usesDurability.GetValue(left);
+            if(durable!=(bool)usesDurability.GetValue(right)) return "durability mode";
+            if(durable && !Equals(Value(a,"m_durability"),Value(b,"m_durability"))) return "durability";
+            if(!SameData(Value(a,"m_customData") as IDictionary<string,string>,Value(b,"m_customData") as IDictionary<string,string>))
+                return "custom data";
+            return null;
         }
     }
 

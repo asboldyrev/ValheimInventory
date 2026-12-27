@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.27 — experimental
+- Fix combine stacks rejecting independent records of the same resource because of runtime reference equality or transient fields. Match stable shared item/prefab names, quality, world level, variant, crafter and custom data, and durability only when used.
+- Keep hotbar → bound quick slots → ordinary cells priority and transactional commit unchanged. Log the reason when same-name stacks are incompatible and when a manual click has no eligible transfers.
+- Add regression tests for the reported wood splits (25 + 13 + 12, then 25 from a second stack, then the remaining 25), independent data objects, protected-only stacks, and meaningful metadata differences.
+
 ## 0.1.26 — experimental
 - Add separate Lucide combine-stack button to both toolbar layouts. Keep the existing per-button size setting and right/top alignment.
 - Replenish native hotbar stacks first, then saved quick-slot stacks from ordinary cells; never drain protected slots or fill empty protected slots. Exclude equipped items and reserved equipment cells. Consolidate remaining ordinary stacks in row-major order without moving survivors.

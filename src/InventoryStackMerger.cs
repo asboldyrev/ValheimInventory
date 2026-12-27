@@ -16,7 +16,8 @@ namespace ValheimInventory
         {
             this.log=log; this.warn=warn;
             notification=NativeInventoryChanged.Resolve(typeof(Inventory));
-            identity=StackIdentity.Resolve(typeof(ItemDrop.ItemData));
+            identity=StackIdentity.Resolve(typeof(ItemDrop.ItemData),
+                p=>p is UnityEngine.GameObject go && go!=null?go.name:null);
             const BindingFlags flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
             backing=typeof(Inventory).GetField("m_inventory",flags);
             if(notification==null || identity==null || backing==null)
@@ -69,10 +70,21 @@ namespace ValheimInventory
                     counts[cell]=item.m_stack; limits[cell]=item.m_shared.m_maxStackSize;
                     if(item.m_equipped || player.IsItemEquiped(item)) roles[cell]=StackCellRole.Excluded;
                 }
-                if(!StackConsolidation.TryPlan(counts,limits,roles,
-                    (dst,src)=>identity.Compatible(cells[dst],cells[src]),out var plan))
+                var blocked=new HashSet<string>();
+                bool Compatible(int dst,int src)
+                {
+                    if(!string.Equals(cells[dst].m_shared.m_name,cells[src].m_shared.m_name,StringComparison.Ordinal))
+                        return false;
+                    string reason=identity.Mismatch(cells[dst],cells[src]);
+                    if(reason==null) return true;
+                    if(blocked.Count<8)
+                        blocked.Add($"{cells[dst].m_shared.m_name} ({dst%width+1},{dst/width+1}) <- ({src%width+1},{src/width+1}): {reason}");
+                    return false;
+                }
+                if(!StackConsolidation.TryPlan(counts,limits,roles,Compatible,out var plan))
                 { warn("Stack consolidation skipped: invalid plan."); return; }
-                if(plan.SequenceEqual(counts)) return;
+                if(blocked.Count>0) log("Stack consolidation: incompatible matching names: "+string.Join("; ",blocked));
+                if(plan.SequenceEqual(counts)) { log("Stack consolidation: no eligible transfers."); return; }
                 // The plan uses the existing record in each destination. It
                 // changes only stack sizes and removes exhausted donors.
                 var oldCounts=positions.Select(p=>counts[p]).ToArray();
