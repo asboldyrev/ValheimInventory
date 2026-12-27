@@ -577,7 +577,7 @@ Console.WriteLine("Sorting button size, alignment and action-group separator tes
     for(int trial=0;trial<800;trial++)
     {
         var grid=new SlotLayout(8,6);
-        var roles=StackConsolidation.Roles(grid,new[]{10,16,24,31},trial%2==0);
+        var roles=StackConsolidation.Roles(grid,new[]{10,16,24,31},trial%2==0,new[]{11,18,28,40});
         roles[19]=StackCellRole.Excluded;
         var kinds=Enumerable.Range(0,grid.Capacity).Select(_=>random.Next(5)).ToArray();
         var limits=kinds.Select(k=>k==0?1:10+k*5).ToArray();
@@ -590,7 +590,7 @@ Console.WriteLine("Sorting button size, alignment and action-group separator tes
         {
             Check(plan[i]>=0 && plan[i]<=limits[i] && (counts[i]!=0 || plan[i]==0),"No overfill or new stacks");
             if(roles[i]==StackCellRole.Excluded) Check(plan[i]==counts[i],"Excluded records unchanged");
-            if(roles[i]==StackCellRole.Hotbar || roles[i]==StackCellRole.QuickSlot)
+            if(roles[i]==StackCellRole.Hotbar || roles[i]==StackCellRole.QuickSlot || roles[i]==StackCellRole.ManualLock)
             {
                 Check(plan[i]>=counts[i],"Never drain protected cells");
                 if(plan[i]>0 && plan[i]<limits[i])
@@ -694,6 +694,112 @@ Console.WriteLine("Stack consolidation priority and conservation tests passed.")
         "Reject stale snapshot");
 }
 Console.WriteLine("Stack identity and transactional rollback tests passed.");
+
+
+ // Manual locks: coordinate persistence and independent opt-in policies.
+{
+    var grid=new SlotLayout(8,6);
+    string raw="7,5;2,1;2,1;0,0;31,31;no;1,-1;32,1";
+    Check(SlotLockPolicy.Encode(SlotLockPolicy.Decode(raw))=="0,0;2,1;7,5;31,31",
+        "Stable coordinate encoding ignores malformed entries and duplicates");
+    Check(SlotLockPolicy.ActiveCells(raw,grid,false,true).Length==0,"Default disabled ignores stored locks");
+    Check(SlotLockPolicy.ActiveCells(raw,grid,true,true).SequenceEqual(new[]{0,10}),
+        "Only visible ordinary coordinates active with sidebar");
+    Check(SlotLockPolicy.ActiveCells(raw,grid,true,false).SequenceEqual(new[]{0,10,47}),
+        "Former equipment coordinates can be manually locked with sidebar hidden");
+    Check(SlotLockPolicy.ActiveCells(raw,new SlotLayout(8,7),true,true).SequenceEqual(new[]{0,10,47}),
+        "Coordinates survive purchased rows and equipment layout changes");
+    Check(SlotLockPolicy.ActiveCells(raw,new SlotLayout(10,6),true,false).SequenceEqual(new[]{0,12,57}),
+        "Coordinates do not drift when width changes");
+    Check(SlotLockPolicy.Toggle(raw,grid,2,1,false,true)==raw &&
+        SlotLockPolicy.Toggle(raw,grid,7,5,true,true)==raw,"Disabled and equipment toggles ignored");
+    var changed=SlotLockPolicy.Toggle(raw,grid,2,1,true,true);
+    Check(!SlotLockPolicy.Decode(changed).Contains(34) && SlotLockPolicy.Decode(changed).Contains(167) &&
+        SlotLockPolicy.Decode(changed).Contains(1023),"Unlock only selected coordinate, dormant entries retained");
+    changed=SlotLockPolicy.Toggle(changed,grid,3,2,true,true);
+    Check(SlotLockPolicy.ActiveCells(changed,grid,true,true).SequenceEqual(new[]{0,19}),
+        "Toggle empty or occupied coordinate identically");
+
+    var locks=new[]{10,18,19,25,47,999,-1};
+    var pinned=InventorySortOrder.ProtectedCells(grid,new[]{10,12},true,locks);
+    Check(pinned[10] && pinned[18] && pinned[19] && pinned[25] && pinned[47] && !pinned[20],
+        "Manual locks union with hotbar, quick slots and equipment");
+    var ids=Enumerable.Repeat(-1,grid.Capacity).ToArray();
+    ids[18]=0; ids[20]=1; ids[22]=2;
+    var keys=new[]{new InventorySortItem("Z",1,0),new InventorySortItem("A",3,1),new InventorySortItem("B",2,0)};
+    foreach(var mode in new[]{InventorySortMode.Name,InventorySortMode.Weight,InventorySortMode.Category})
+    {
+        Check(InventorySortOrder.TryPlan(ids,pinned,keys,mode,out var sorted) &&
+            sorted[18]==0 && sorted[19]==-1 && sorted[25]==-1 &&
+            sorted.Where(i=>i>=0).OrderBy(i=>i).SequenceEqual(new[]{0,1,2}),
+            "Every sorting mode preserves empty and occupied locks");
+    }
+    var roles=StackConsolidation.Roles(grid,new[]{10,12},true,locks);
+    Check(roles[0]==StackCellRole.Hotbar && roles[10]==StackCellRole.QuickSlot &&
+        roles[18]==StackCellRole.ManualLock && roles[47]==StackCellRole.Excluded &&
+        StackConsolidation.Roles(grid,new[]{10},false,locks)[47]==StackCellRole.ManualLock,
+        "Role precedence and independent sidebar");
+    var counts=new int[grid.Capacity]; var limits=Enumerable.Repeat(50,grid.Capacity).ToArray();
+    counts[0]=40; counts[10]=40; counts[18]=40; counts[20]=25; counts[21]=20;
+    Check(StackConsolidation.TryPlan(counts,limits,roles,(a,b)=>true,out var merged) &&
+        merged[0]==50 && merged[10]==50 && merged[18]==50 && merged[19]==0 && merged[20]==0 && merged[21]==15 &&
+        merged.Sum()==counts.Sum(),"Top up hotbar, quick slots, manual locks, then ordinary cells");
+    counts[20]=25; counts[21]=0;
+    Check(StackConsolidation.TryPlan(counts,limits,roles,(a,b)=>true,out var scarce) &&
+        scarce[0]==50 && scarce[10]==50 && scarce[18]==45 && scarce[20]==0,
+        "Scarce supply uses manual lock only after existing higher priorities");
+    counts[20]=counts[21]=0;
+    Check(StackConsolidation.TryPlan(counts,limits,roles,(a,b)=>true,out var unchanged) &&
+        unchanged.SequenceEqual(counts),"Manual locks never donate or drain each other");
+    var defaultRoles=StackConsolidation.Roles(grid,new[]{10,12},true,SlotLockPolicy.ActiveCells(raw,grid,false,true));
+    Check(defaultRoles[18]==StackCellRole.Ordinary,"Disabled restores original merge behavior");
+}
+{
+    const int w=8,h=6;
+    var grid=new SlotLayout(w,h);
+    var occupied=new bool[grid.Capacity];
+    occupied[10]=true;
+    foreach(bool equipment in new[]{false,true})
+    foreach(bool reserve in new[]{false,true})
+    {
+        var mask=ReservationPolicy.ReservedCells(w,h,equipment,reserve?new[]{10,11,12}:null);
+        Check(ReservationPolicy.CountAvailable(occupied,mask)==grid.Capacity-1-(equipment?6:0)-(reserve?2:0),
+            "Independent equipment and manual reservation flags; occupied locks not double counted");
+        Check(ReservationPolicy.RedirectPlacement(occupied,mask,w,h,true,11,false)==(reserve?0:11),
+            "Automatic placement reroutes only if the corresponding reservation is enabled");
+        Check(ReservationPolicy.RedirectPlacement(occupied,mask,w,h,true,8,false)==8,
+            "Native uncontested placement unchanged");
+        Check(ReservationPolicy.RedirectPlacement(occupied,mask,w,h,true,-1,false)==-1,
+            "Do not invent placement when native search fails");
+    }
+    var reserved=ReservationPolicy.ReservedCells(w,h,true,new[]{10,11,12});
+    var full=Enumerable.Repeat(true,grid.Capacity).ToArray(); full[11]=false; full[47]=false;
+    Check(ReservationPolicy.CountAvailable(full,reserved)==0 && ReservationPolicy.FindAvailable(full,reserved,w,h,true)==-1,
+        "Automatic additions cannot fill only-reserved empty cells");
+    Check(ReservationPolicy.RedirectPlacement(full,reserved,w,h,true,11,false)==-1 &&
+        ReservationPolicy.RedirectPlacement(full,reserved,w,h,true,11,true)==11,
+        "Normal addition denied; grave or post-craft fallback preserved");
+    full[20]=false;
+    Check(ReservationPolicy.RedirectPlacement(full,reserved,w,h,true,11,true)==20,
+        "Grave prefers unreserved cells when available");
+    Check(ReservationPolicy.RedirectPlacement(full,reserved,w,h,true,47,false,11)==11,
+        "Upgrade can reuse its original locked coordinate");
+    Check(ReservationPolicy.Fits(5,50,0,10),"An existing partial locked stack can receive compatible quantity");
+    var explicitMask=ReservationPolicy.ReservedCells(w,h,true,null);
+    Check(ReservationPolicy.RedirectPlacement(full,explicitMask,w,h,true,11,false)==11,
+        "Explicit chest drop bypasses manual reservation but not equipment reservation");
+    var equipmentItems=Enumerable.Repeat(-1,grid.Capacity).ToArray();
+    equipmentItems[42]=0;
+    var kinds=new[]{-1};
+    var arranged=EquipmentOrder.Arrange(equipmentItems,kinds,w,new[]{8,9,10});
+    Check(arranged[8]==-1 && arranged[9]==-1 && arranged[10]==-1 && arranged[11]==0,
+        "Equipment evacuation does not fill reserved manual locks");
+    var crowded=Enumerable.Range(0,grid.Capacity).ToArray();
+    var crowdedKinds=Enumerable.Repeat(-1,grid.Capacity).ToArray(); crowdedKinds[10]=0;
+    var protectedOrigin=EquipmentOrder.Arrange(crowded,crowdedKinds,w,new[]{10});
+    Check(protectedOrigin.SequenceEqual(crowded),"Full inventory defers equipment swap rather than fill locked origin");
+}
+Console.WriteLine("Manual slot lock persistence, priority, independent reservation and recovery tests passed.");
 
 sealed class MockGrid { }
 sealed class MockItem { }

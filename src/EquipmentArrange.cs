@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ValheimInventory
@@ -24,7 +25,7 @@ namespace ValheimInventory
             log("Equipment arrangement: " + status);
         }
 
-        internal void Tick(Player player, Action<string> log)
+        internal void Tick(Player player, Action<string> log,IEnumerable<int> reservedLocks=null)
         {
             if (player == null) { observedPlayer = null; Reset(); return; }
             if (observedPlayer != player) { observedPlayer = player; Reset(); }
@@ -70,7 +71,7 @@ namespace ValheimInventory
                 foreach (var item in items.Where(i => player.IsItemEquiped(i) || i.m_equipped))
                     log($"Worn item: {item.m_shared.m_name}, type={item.m_shared.m_itemType}, cell=({item.m_gridPos.x},{item.m_gridPos.y}), flag={item.m_equipped}, native={player.IsItemEquiped(item)}");
             }
-            var planned = EquipmentOrder.Arrange(cells, kinds, width);
+            var planned = EquipmentOrder.Arrange(cells, kinds, width,reservedLocks);
             if (!notificationResolved)
             {
                 notification = NativeInventoryChanged.Resolve(typeof(Inventory));

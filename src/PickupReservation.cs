@@ -17,9 +17,10 @@ namespace ValheimInventory
         private static PickupReservation current;
         [ThreadStatic] private static int depth;
         [ThreadStatic] private static int chestDepth;
+        [ThreadStatic] private static int explicitChestDepth;
         [ThreadStatic] private static int craftDepth;
         [ThreadStatic] private static int graveDepth;
-        private enum TransferScope { None, Chest, Grave }
+        private enum TransferScope { None, Chest, ExplicitChest, Grave }
         [ThreadStatic] private static UpgradeContext upgradeContext;
         private sealed class UpgradeContext
         {
@@ -173,7 +174,7 @@ namespace ValheimInventory
         {
             __state = default;
             var owner = current;
-            if (owner == null || !owner.plugin.ReservationEnabled || __0 == null ||
+            if (owner == null || !owner.plugin.AnyReservationEnabled || __0 == null ||
                 !ReferenceEquals(__0, Player.m_localPlayer)) return true;
             try
             {
@@ -186,10 +187,11 @@ namespace ValheimInventory
                     if (personal == null || !personal.GetAllItems().Any(i => ReferenceEquals(i, upgrade)) ||
                         !ReadGrid(personal, out _, out int width, out int height))
                     { owner.UnknownCraft("upgrade target not in local inventory or unsupported grid"); return true; }
+                    if(!owner.PlacementMask(personal,width,height).Any(v=>v)) return true;
                     var pos = upgrade.m_gridPos;
                     int kind = (__0.IsItemEquiped(upgrade) || upgrade.m_equipped)
                         ? EquipmentArrange.EquipmentKind(upgrade) : -1;
-                    int preferred = ReservationPolicy.PreferredUpgradeCell(width, height, pos.x, pos.y, kind);
+                    int preferred = owner.plugin.ReservationEnabled?ReservationPolicy.PreferredUpgradeCell(width, height, pos.x, pos.y, kind):pos.y*width+pos.x;
                     owner.log($"Upgrade reservation: native capacity preserved; original=({pos.x},{pos.y}), preferred={preferred}.");
                     BeginCraft(new UpgradeContext(width, height, preferred), out __state);
                     return true;
@@ -222,7 +224,9 @@ namespace ValheimInventory
                 int required = ReservationPolicy.RequiredCraftCells(amount, multiplier, item.m_shared.m_maxStackSize);
                 if (required < 1)
                 { owner.UnknownCraft("invalid output capacity"); return true; }
-                int empty = ReservationPolicy.CountFree(occupied,w,h);
+                var reserved=owner.PlacementMask(inv,w,h);
+                if(!reserved.Any(v=>v)) return true;
+                int empty = ReservationPolicy.CountAvailable(occupied,reserved);
                 // Only count cells already empty. Do not predict ingredient consumption,
                 // or assume existing stacks are mergeable with the crafted result.
                 if (empty < required)
@@ -280,7 +284,7 @@ namespace ValheimInventory
         private static bool IsGrave(Container container)
             => container != null && container.GetComponentInParent<TombStone>() != null;
 
-        private static void BeginTransfer(PickupReservation owner, bool grave, string origin, out TransferScope state)
+        private static void BeginTransfer(PickupReservation owner, bool grave, string origin, out TransferScope state,bool explicitDrop=false)
         {
             state = TransferScope.None;
             if (grave)
@@ -297,7 +301,8 @@ namespace ValheimInventory
                     owner.log("Chest reservation: ordinary container UI transfer scope active.");
                 }
                 chestDepth++;
-                state = TransferScope.Chest;
+                if(explicitDrop) explicitChestDepth++;
+                state = explicitDrop?TransferScope.ExplicitChest:TransferScope.Chest;
             }
         }
 
@@ -305,7 +310,7 @@ namespace ValheimInventory
         {
             state = TransferScope.None;
             var owner = current;
-            if (owner == null || !owner.plugin.ReservationEnabled || player == null ||
+            if (owner == null || !owner.plugin.AnyReservationEnabled || player == null ||
                 !ReferenceEquals(player, Player.m_localPlayer)) return;
             try
             {
@@ -332,7 +337,7 @@ namespace ValheimInventory
             __state = TransferScope.None;
             var owner = current;
             var player = Player.m_localPlayer;
-            if (owner == null || !owner.plugin.ReservationEnabled || player == null) return;
+            if (owner == null || !owner.plugin.AnyReservationEnabled || player == null) return;
             try
             {
                 var container = EquipmentPreview.Read(__instance, "m_currentContainer") as Container;
@@ -355,7 +360,7 @@ namespace ValheimInventory
             __state = TransferScope.None;
             var owner = current;
             var player = Player.m_localPlayer;
-            if (owner == null || !owner.plugin.ReservationEnabled || player == null ||
+            if (owner == null || !owner.plugin.AnyReservationEnabled || player == null ||
                 __args == null || __args.Length == 0 || !(__args[0] is InventoryGrid grid)) return;
             try
             {
@@ -370,7 +375,7 @@ namespace ValheimInventory
                 bool dragging = visual != null;
                 if (!ReservationPolicy.IsIncomingContainerTransfer(dragging, ReferenceEquals(target, source),
                     ReferenceEquals(target, personal), ReferenceEquals(dragSource, source))) return;
-                BeginTransfer(owner, IsGrave(container), "individual UI transfer", out __state);
+                BeginTransfer(owner, IsGrave(container), "individual UI transfer", out __state,explicitDrop:dragging && ReferenceEquals(target,personal));
             }
             catch (Exception e)
             {
@@ -381,29 +386,36 @@ namespace ValheimInventory
         private static void ExitTransfer(TransferScope __state)
         {
             if (__state == TransferScope.Grave && graveDepth > 0) graveDepth--;
-            if (__state == TransferScope.Chest && chestDepth > 0) chestDepth--;
+            if ((__state == TransferScope.Chest || __state == TransferScope.ExplicitChest) && chestDepth > 0) chestDepth--;
+            if (__state == TransferScope.ExplicitChest && explicitChestDepth > 0) explicitChestDepth--;
         }
 
         private static void EnterPickup(Humanoid __instance, out bool __state)
         {
             var owner = current;
-            __state = owner != null && owner.plugin.ReservationEnabled && ReferenceEquals(__instance, Player.m_localPlayer);
+            __state = owner != null && owner.plugin.AnyReservationEnabled && ReferenceEquals(__instance, Player.m_localPlayer);
             if (__state) depth++;
         }
 
         private static void ExitPickup(bool __state)
         { if (__state && depth > 0) depth--; }
 
-        private static bool Snapshot(Inventory inv, out bool[] occupied, out int w, out int h, bool includeCraft = false)
+        private bool[] PlacementMask(Inventory inv,int w,int h)
+            => ReservationPolicy.ReservedCells(w,h,plugin.ReservationEnabled,
+                explicitChestDepth>0 && graveDepth==0?null:plugin.ReservedLockCells(inv));
+
+        private static bool Snapshot(Inventory inv, out bool[] occupied, out bool[] reserved, out int w, out int h, bool includeCraft = false)
         {
-            occupied = null; w = 0; h = 0;
+            occupied = null; reserved=null; w = 0; h = 0;
             var owner = current;
             var player = Player.m_localPlayer;
             if (owner == null || player == null ||
-                !owner.plugin.ReservationEnabled || !ReservationPolicy.ScopeActive(depth > 0, chestDepth > 0,
+                !owner.plugin.AnyReservationEnabled || !ReservationPolicy.ScopeActive(depth > 0, chestDepth > 0,
                     craftDepth > 0, graveDepth > 0, includeCraft) ||
                 !ReferenceEquals(inv, player.GetInventory())) return false;
-            return ReadGrid(inv, out occupied, out w, out h);
+            if(!ReadGrid(inv,out occupied,out w,out h)) return false;
+            reserved=owner.PlacementMask(inv,w,h);
+            return reserved.Any(v=>v);
         }
 
         private static bool ReadGrid(Inventory inv, out bool[] occupied, out int w, out int h)
@@ -426,15 +438,15 @@ namespace ValheimInventory
 
         private static void FindPostfix(Inventory __instance, bool __0, ref Vector2i __result)
         {
-            if (!Snapshot(__instance, out var occupied, out int w, out int h, includeCraft: true)) return;
+            if (!Snapshot(__instance, out var occupied, out var reserved, out int w, out int h, includeCraft: true)) return;
             if (__result.x < 0 || __result.y < 0 || __result.x >= w || __result.y >= h) return;
             int index = __result.y * w + __result.x;
-            if (index < w*h - SlotLayout.EquipmentCount) return;
+            if (!reserved[index]) return;
             if (graveDepth > 0)
             {
                 // A tombstone is recovery, not an ordinary loot container.
                 // Keep the native valid reserved slot if no usual cell is free.
-                int target = ReservationPolicy.FindGravePlacement(occupied,w,h,__0,index);
+                int target = ReservationPolicy.RedirectPlacement(occupied,reserved,w,h,__0,index,true);
                 if (target != index) __result = new Vector2i(target%w,target/w);
                 return;
             }
@@ -443,9 +455,8 @@ namespace ValheimInventory
             var upgrade = upgradeContext;
             bool upgrading = craftDepth > 0 && depth == 0 && chestDepth == 0 && upgrade != null &&
                 upgrade.Width == w && upgrade.Height == h;
-            int next = upgrading
-                ? ReservationPolicy.FindUpgradePlacement(occupied,w,h,__0,upgrade.PreferredCell)
-                : ReservationPolicy.FindFree(occupied,w,h,__0);
+            int next = ReservationPolicy.RedirectPlacement(occupied,reserved,w,h,__0,index,false,
+                upgrading?upgrade.PreferredCell:-1);
             // Once native crafting has begun, do not introduce a new failure
             // after materials may have been consumed. If another patch or an
             // unexpected output count used the reserved free space, keep vanilla's
@@ -463,17 +474,17 @@ namespace ValheimInventory
         }
 
         private static void EmptyPostfix(Inventory __instance, ref int __result)
-        { if (Snapshot(__instance,out var occupied,out int w,out int h)) __result = ReservationPolicy.CountFree(occupied,w,h); }
+        { if (Snapshot(__instance,out var occupied,out var reserved,out int w,out int h)) __result = ReservationPolicy.CountAvailable(occupied,reserved); }
 
         private static void HavePostfix(Inventory __instance, ref bool __result)
-        { if (Snapshot(__instance,out var occupied,out int w,out int h)) __result = ReservationPolicy.CountFree(occupied,w,h) > 0; }
+        { if (Snapshot(__instance,out var occupied,out var reserved,out int w,out int h)) __result = ReservationPolicy.CountAvailable(occupied,reserved) > 0; }
 
         private static bool CanFit(Inventory inv, ItemDrop.ItemData item, int count)
         {
-            if (item == null || item.m_shared == null || !Snapshot(inv,out var occupied,out int w,out int h)) return true;
+            if (item == null || item.m_shared == null || !Snapshot(inv,out var occupied,out var reserved,out int w,out int h)) return true;
             if (count <= 0) count = item.m_stack;
             int maxStack = item.m_shared.m_maxStackSize;
-            int empty = ReservationPolicy.CountFree(occupied,w,h);
+            int empty = ReservationPolicy.CountAvailable(occupied,reserved);
             if (ReservationPolicy.Fits(count,maxStack,empty,0)) return true;
             long stackSpace = 0;
             // Conservative: only count matching item identity fields and known
@@ -494,7 +505,7 @@ namespace ValheimInventory
             if (!fits && !current.loggedBlocked)
             {
                 current.loggedBlocked = true;
-                current.log((chestDepth > 0 ? "Chest reservation" : "Pickup reservation") + ": ordinary cells full; reserved equipment cells excluded.");
+                current.log((chestDepth > 0 ? "Chest reservation" : "Pickup reservation") + ": available inventory cells full; enabled equipment/manual reservations excluded.");
             }
             if (fits) current.loggedBlocked = false;
             return fits;

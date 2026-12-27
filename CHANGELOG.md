@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.29 — experimental
+- Add opt-in manual inventory slot locks (disabled by default); configurable Alt+L while hovering a cell, Lucide lock marker only for active locks, local coordinate persistence and clear-all action. Disabled/dormant coordinates are retained but inactive.
+- Protect empty and occupied locks from sorting; replenish manual locks after hotbar and saved quick slots but before ordinary stacks, never drain them. Exclude equipment cells while displayed as equipment.
+- Add independent Reserve empty locked cells option (off by default). Respect it for existing supported pickup/container/crafting scopes and equipment evacuation, bypass it for explicit chest drops; keep safe native grave and committed craft fallbacks. No capacity or save format changes.
+- Add tests for coordinate encoding, resizing, disabled settings, sort/merge precedence, empty-cell masks, upgrade/recovery fallback and equipment displacement.
+
 ## 0.1.28 — experimental
 - Visually separate the three sorting modes from the combine-stacks action with a subtle Core-colored rule and wider scaled gap. Keep them within the same toolbar, with vertical rule inline and horizontal rule when detached.
 - Preserve the original button size slider, sorting pitch, bottom/right alignment, detached frame top anchor, tooltips and inventory/container dimensions. Extend geometry tests across every slider value and several UI scales and grid sizes.

@@ -27,6 +27,8 @@ namespace ValheimInventory
             internal TextMeshProUGUI Quality;
             internal Graphic NativeQuality;
             internal bool QualityEnabled;
+            internal Image LockIcon;
+            internal SortButtonHover LockHover;
         }
         private readonly List<Cell> cells = new List<Cell>();
         private readonly Dictionary<Graphic,bool> hiddenStats = new Dictionary<Graphic,bool>();
@@ -37,7 +39,7 @@ namespace ValheimInventory
         private RectTransform sortHost, sortBackground, sortHintFrame;
         private Image sortDivider;
         private TextMeshProUGUI sortHint;
-        private int hoveredSort=-1;
+        private int hoveredSort=-1, hoveredLock=-1;
         private readonly List<Button> sortButtons=new List<Button>();
         private readonly List<Image> sortGlyphs=new List<Image>();
         private readonly ContainerPreview container;
@@ -296,7 +298,71 @@ namespace ValheimInventory
             graphic.enabled=false;
         }
 
-        internal void Tick(Player player, QuickSlots quickSlots,bool canSort,bool canMerge,bool showEquipment,int sortSize)
+        private void ClearLockVisual(Cell cell)
+        {
+            if(cell.LockHover!=null)
+            {
+                cell.LockHover.Changed=null;
+                UnityEngine.Object.Destroy(cell.LockHover);
+                cell.LockHover=null;
+            }
+            if(cell.LockIcon!=null)
+            {
+                DestroyNode(cell.LockIcon.rectTransform);
+                cell.LockIcon=null;
+            }
+        }
+
+        private void UpdateLockVisual(Cell cell,int index,bool enabled,bool locked)
+        {
+            if(!enabled)
+            {
+                if(hoveredLock==index) hoveredLock=-1;
+                ClearLockVisual(cell);
+                return;
+            }
+            if(cell.LockHover==null)
+            {
+                cell.LockHover=cell.Rect.gameObject.AddComponent<SortButtonHover>();
+                cell.LockHover.Changed=inside=>
+                {
+                    if(inside) hoveredLock=index;
+                    else if(hoveredLock==index) hoveredLock=-1;
+                };
+            }
+            if(locked && cell.LockIcon==null)
+            {
+                var icon=Ui.Node(cell.Rect,"Manually locked cell").gameObject.AddComponent<Image>();
+                icon.sprite=sortIcons.Get(SortIcons.LockIndex);
+                icon.raycastTarget=false; icon.preserveAspect=true;
+                var shadow=icon.gameObject.AddComponent<Outline>();
+                shadow.effectColor=new Color(0,0,0,.8f);
+                shadow.effectDistance=new Vector2(1,-1);
+                cell.LockIcon=icon;
+            }
+            if(cell.LockIcon==null) return;
+            cell.LockIcon.gameObject.SetActive(locked);
+            if(!locked) return;
+            float size=Mathf.Min(cell.Rect.rect.width,cell.Rect.rect.height)*.22f;
+            // Lower-left above the durability bar; keep quality, hotkey index
+            // and bottom-right stack labels unobscured as far as possible.
+            Ui.Place(cell.LockIcon.rectTransform,Vector2.zero,Vector2.zero,
+                cell.Rect.rect.width*.05f,cell.Rect.rect.height*.19f,size,size);
+            cell.LockIcon.color=ModCore.UI.C(Tone.Accent);
+            cell.LockIcon.rectTransform.SetAsLastSibling();
+        }
+
+        internal void ToggleHoveredLock(Player player,ManualSlotLocks locks,bool showEquipment)
+        {
+            if(!Active || hoveredLock<0 || hoveredLock>=cells.Count || player==null || locks==null || !locks.Enabled) return;
+            var inv=player.GetInventory();
+            if(inv==null || inv.GetWidth()!=width || inv.GetHeight()!=rows ||
+                !ReferenceEquals(activeGrid,Read(InventoryGui.instance,"m_playerGrid"))) return;
+            if(locks.Toggle(inv,hoveredLock,showEquipment))
+                log("Manual slot lock toggled at ("+(hoveredLock%width+1)+","+(hoveredLock/width+1)+").");
+        }
+
+        internal void Tick(Player player, QuickSlots quickSlots,bool canSort,bool canMerge,bool showEquipment,int sortSize,ManualSlotLocks locks)
         {
             var inv=player.GetInventory(); var gui=InventoryGui.instance;
             if (inv==null || gui==null) { Restore(); return; }
@@ -349,6 +415,7 @@ namespace ValheimInventory
             regular=geometry.RegularCapacity;
             int used=0;
             var boundKeys=quickSlots?.BoundKeys(inv);
+            var lockedCells=locks!=null && locks.Enabled?new HashSet<int>(locks.Cells(inv,showEquipment)):null;
             for (int i=0;i<cells.Count;i++)
             {
                 var cell=cells[i]; var item=inv.GetItemAt(i%w,i/w);
@@ -359,6 +426,7 @@ namespace ValheimInventory
                     Ui.Set(cell.Quality,item!=null && item.m_shared!=null && (item.m_shared.m_maxQuality>1 || item.m_quality>1)
                         ? item.m_quality.ToString() : "");
                 }
+                UpdateLockVisual(cell,i,lockedCells!=null && i<regular,lockedCells!=null && lockedCells.Contains(i));
                 cell.Skin.Set(i<regular && boundKeys!=null && boundKeys.ContainsKey(i),
                     item!=null && (player.IsItemEquiped(item) || item.m_equipped));
             }
@@ -481,6 +549,7 @@ namespace ValheimInventory
                 if (cell.Rect!=null && Vector2.Distance(cell.Rect.anchoredPosition,cell.Target)<.1f)
                     cell.Rect.anchoredPosition=cell.Original;
                 if (cell.NativeQuality!=null) cell.NativeQuality.enabled=cell.QualityEnabled;
+                ClearLockVisual(cell);
                 cell.Skin?.Restore(); DestroyNode(cell.Quality);
             }
             foreach (var entry in hiddenStats) if (entry.Key!=null) entry.Key.enabled=entry.Value;
@@ -489,7 +558,7 @@ namespace ValheimInventory
             nativeBackground=null;
             DestroyNode(panel);
             panel=null; quickHost=null; first=null; activeGrid=null; cells.Clear();
-            sortButtons.Clear(); sortGlyphs.Clear(); hoveredSort=-1;
+            sortButtons.Clear(); sortGlyphs.Clear(); hoveredSort=-1; hoveredLock=-1;
             sortHost=null; sortBackground=null; sortHintFrame=null; sortHint=null; sortDivider=null;
         }
     }

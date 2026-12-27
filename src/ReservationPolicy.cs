@@ -76,6 +76,55 @@ namespace ValheimInventory
             return -1;
         }
 
+        // Independent automatic-placement mask. Occupied locked stacks are
+        // still eligible for native stacking; only empty-cell searches/counts
+        // use this mask. With no flags the native physical capacity is unchanged.
+        internal static bool[] ReservedCells(int width,int height,bool equipment,System.Collections.Generic.IEnumerable<int> manualLocks)
+        {
+            int capacity=checked(width*height);
+            if(width<1 || height<1 || (equipment && capacity<SlotLayout.EquipmentCount))
+                throw new ArgumentException("Invalid grid");
+            var reserved=new bool[capacity];
+            if(equipment)
+                for(int i=capacity-SlotLayout.EquipmentCount;i<capacity;i++) reserved[i]=true;
+            if(manualLocks!=null)
+                foreach(int i in manualLocks) if(i>=0 && i<capacity) reserved[i]=true;
+            return reserved;
+        }
+
+        internal static int CountAvailable(bool[] occupied,bool[] reserved)
+        {
+            if(occupied.Length!=reserved.Length) throw new ArgumentException("Invalid grid");
+            int count=0;
+            for(int i=0;i<occupied.Length;i++) if(!occupied[i]&&!reserved[i]) count++;
+            return count;
+        }
+
+        internal static int FindAvailable(bool[] occupied,bool[] reserved,int width,int height,bool topFirst)
+        {
+            if(occupied.Length!=checked(width*height) || reserved.Length!=occupied.Length)
+                throw new ArgumentException("Invalid grid");
+            for(int row=0;row<height;row++)
+            {
+                int y=topFirst?row:height-1-row;
+                for(int x=0;x<width;x++)
+                {
+                    int i=y*width+x;
+                    if(!occupied[i]&&!reserved[i]) return i;
+                }
+            }
+            return -1;
+        }
+
+        internal static int RedirectPlacement(bool[] occupied,bool[] reserved,int width,int height,
+            bool topFirst,int nativeCell,bool allowFallback,int preferred=-1)
+        {
+            if(nativeCell<0 || nativeCell>=occupied.Length || !reserved[nativeCell]) return nativeCell;
+            if(preferred>=0 && preferred<occupied.Length && !occupied[preferred]) return preferred;
+            int next=FindAvailable(occupied,reserved,width,height,topFirst);
+            return next>=0?next:allowFallback?nativeCell:-1;
+        }
+
         internal static bool IsIncomingContainerTransfer(bool dragging, bool clickedContainer,
             bool clickedPlayer, bool draggedFromContainer)
             => dragging ? clickedPlayer && draggedFromContainer : clickedContainer;

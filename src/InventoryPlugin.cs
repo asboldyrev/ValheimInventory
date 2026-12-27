@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.28";
+        public const string Version = "0.1.29";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -30,9 +30,14 @@ namespace ValheimInventory
         private QuickSlots quickSlots;
         private InventorySorter sorter;
         private InventoryStackMerger merger;
+        private ManualSlotLocks locks;
         private bool quickViewFailed;
         private bool ReservationBase => isActiveAndEnabled && !failed && !arrangeFailed && preview != null && arrange != null && preview.Value && arrange.Value && !ModCore.SettingsOpen;
         internal bool ReservationEnabled => ReservationBase && reserveEquipment != null && reserveEquipment.Value;
+        internal bool LockReservationEnabled => isActiveAndEnabled && !failed && !ModCore.SettingsOpen && locks!=null && locks.Reserve;
+        internal bool AnyReservationEnabled => ReservationEnabled || LockReservationEnabled;
+        internal int[] ReservedLockCells(Inventory inv) => LockReservationEnabled?locks.Cells(inv,preview.Value):new int[0];
+        private int[] LockedCells(Inventory inv) => locks?.Cells(inv,preview.Value)??new int[0];
         internal bool DragEnabled => !failed && !arrangeFailed && preview.Value && arrange.Value && !ModCore.SettingsOpen && view != null && view.Active;
 
         private void Awake()
@@ -56,6 +61,7 @@ namespace ValheimInventory
             section.AddToggle(reserveEquipment, () => ModCore.Translate("Reserve equipment cells", "Резервировать ячейки экипировки", "Ausrüstungsplätze reservieren"));
             section.AddSlider(sortButtonSize, () => ModCore.Translate("Sort button size", "Размер кнопок сортировки", "Größe der Sortierschaltflächen"),
                 InventoryWindowLayout.MinSortSize, InventoryWindowLayout.MaxSortSize);
+            locks = new ManualSlotLocks(Config,registration,ToggleHoveredLock);
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
             merger = new InventoryStackMerger(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
             view = new EquipmentPreview(m => Logger.LogInfo(m),SortInventory,MergeInventory);
@@ -101,7 +107,7 @@ namespace ValheimInventory
             if (preview.Value && arrange.Value && !arrangeFailed && !ModCore.SettingsOpen && Time.realtimeSinceStartup >= nextArrange)
             {
                 nextArrange = Time.realtimeSinceStartup + .35f;
-                try { arranger.Tick(Player.m_localPlayer, m => Logger.LogInfo(m)); }
+                try { arranger.Tick(Player.m_localPlayer, m => Logger.LogInfo(m),ReservedLockCells(Player.m_localPlayer?.GetInventory())); }
                 catch (Exception e) { arrangeFailed = true; Logger.LogWarning("Equipment arrangement disabled: " + e); }
             }
             try
@@ -109,7 +115,7 @@ namespace ValheimInventory
                 if (ModCore.SettingsOpen || Player.m_localPlayer == null)
                     view.Restore();
                 else if (InventoryGui.IsVisible())
-                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots), merger.CanMerge(Player.m_localPlayer,quickSlots), preview.Value, sortButtonSize.Value);
+                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots), merger.CanMerge(Player.m_localPlayer,quickSlots), preview.Value, sortButtonSize.Value,locks);
                 else if (!view.VisualsVisible)
                     view.Restore();
                 // IsVisible can turn false at the start of the game's closing
@@ -127,13 +133,23 @@ namespace ValheimInventory
         private void SortInventory(InventorySortMode mode)
         {
             if(!isActiveAndEnabled || failed || view==null || !view.Active) return;
-            sorter?.Sort(Player.m_localPlayer,quickSlots,mode,preview.Value);
+            sorter?.Sort(Player.m_localPlayer,quickSlots,mode,preview.Value,LockedCells(Player.m_localPlayer?.GetInventory()));
         }
 
         private void MergeInventory()
         {
             if(!isActiveAndEnabled || failed || view==null || !view.Active) return;
-            merger?.Merge(Player.m_localPlayer,quickSlots,preview.Value);
+            merger?.Merge(Player.m_localPlayer,quickSlots,preview.Value,LockedCells(Player.m_localPlayer?.GetInventory()));
+        }
+
+        private void ToggleHoveredLock()
+        {
+            var player=Player.m_localPlayer;
+            if(locks==null || !locks.Enabled || failed || !isActiveAndEnabled || view==null ||
+                !view.Active || !InventorySorter.CanEdit(player,quickSlots) || !Application.isFocused ||
+                Menu.IsVisible() || global::Console.IsVisible() || TextInput.IsVisible() ||
+                (Chat.instance!=null && Chat.instance.HasFocus())) return;
+            view.ToggleHoveredLock(player,locks,preview.Value);
         }
 
         private void TickQuickSlots()

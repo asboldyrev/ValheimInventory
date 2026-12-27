@@ -5,19 +5,22 @@ using System.Reflection;
 
 namespace ValheimInventory
 {
-    internal enum StackCellRole { Ordinary, Hotbar, QuickSlot, Excluded }
+    internal enum StackCellRole { Ordinary, Hotbar, QuickSlot, Excluded, ManualLock }
 
     // No Unity references or item mutation in the planner. All quantities
     // are indexed by actual native cell, not by ItemData list order.
     internal static class StackConsolidation
     {
-        internal static StackCellRole[] Roles(SlotLayout layout,IEnumerable<int> bound,bool reserveEquipment)
+        internal static StackCellRole[] Roles(SlotLayout layout,IEnumerable<int> bound,bool reserveEquipment,IEnumerable<int> manualLocks = null)
         {
             var roles=new StackCellRole[layout.Capacity];
             for(int i=0;i<layout.Width;i++) roles[i]=StackCellRole.Hotbar;
             foreach(int i in bound??Enumerable.Empty<int>())
                 if(i>=0 && i<roles.Length && roles[i]==StackCellRole.Ordinary)
                     roles[i]=StackCellRole.QuickSlot;
+            foreach(int i in manualLocks??Enumerable.Empty<int>())
+                if(i>=0 && i<roles.Length && roles[i]==StackCellRole.Ordinary)
+                    roles[i]=StackCellRole.ManualLock;
             if(reserveEquipment)
                 for(int i=layout.RegularCapacity;i<roles.Length;i++) roles[i]=StackCellRole.Excluded;
             return roles;
@@ -36,7 +39,7 @@ namespace ValheimInventory
             // Priority cells are destinations only. They are never emptied,
             // even if two priority cells hold identical items. Empty cells
             // are never used; only top up a stack that already exists.
-            foreach(var role in new[]{StackCellRole.Hotbar,StackCellRole.QuickSlot,StackCellRole.Ordinary})
+            foreach(var role in new[]{StackCellRole.Hotbar,StackCellRole.QuickSlot,StackCellRole.ManualLock,StackCellRole.Ordinary})
             {
                 for(int dst=0;dst<plan.Length;dst++)
                 {
@@ -64,7 +67,7 @@ namespace ValheimInventory
                 if(plan[i]<0 || plan[i]>limits[i] ||
                     (counts[i]==0 && plan[i]!=0) ||
                     (roles[i]==StackCellRole.Excluded && counts[i]!=plan[i]) ||
-                    ((roles[i]==StackCellRole.Hotbar || roles[i]==StackCellRole.QuickSlot) && plan[i]<counts[i]))
+                    ((roles[i]==StackCellRole.Hotbar || roles[i]==StackCellRole.QuickSlot || roles[i]==StackCellRole.ManualLock) && plan[i]<counts[i]))
                     return false;
             }
             if(before!=after) return false;

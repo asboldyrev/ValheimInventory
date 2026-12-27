@@ -30,7 +30,7 @@ namespace ValheimInventory
         internal bool CanMerge(Player player,QuickSlots quickSlots)
             => !disabled && InventorySorter.CanEdit(player,quickSlots);
 
-        internal void Merge(Player player,QuickSlots quickSlots,bool reserveEquipment)
+        internal void Merge(Player player,QuickSlots quickSlots,bool reserveEquipment,IEnumerable<int> manualLocks = null)
         {
             if(!CanMerge(player,quickSlots)) return;
             try
@@ -52,7 +52,7 @@ namespace ValheimInventory
                 var cells=new ItemDrop.ItemData[layout.Capacity];
                 var counts=new int[layout.Capacity];
                 var limits=new int[layout.Capacity];
-                var roles=StackConsolidation.Roles(layout,quickSlots.SortProtectedCells(inv),reserveEquipment);
+                var roles=StackConsolidation.Roles(layout,quickSlots.SortProtectedCells(inv),reserveEquipment,manualLocks);
                 var positions=new int[snapshot.Length];
                 for(int i=0;i<snapshot.Length;i++)
                 {

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 using ValheimModCore;
 
@@ -32,7 +33,7 @@ namespace ValheimInventory
             return true;
         }
 
-        internal void Sort(Player player,QuickSlots quickSlots,InventorySortMode mode,bool reserveEquipment)
+        internal void Sort(Player player,QuickSlots quickSlots,InventorySortMode mode,bool reserveEquipment,IEnumerable<int> manualLocks = null)
         {
             if(!CanSort(player,quickSlots)) return;
             try
@@ -44,7 +45,7 @@ namespace ValheimInventory
                 var layout=new SlotLayout(width,height);
                 var items=inv.GetAllItems().ToArray();
                 var cells=Enumerable.Repeat(-1,layout.Capacity).ToArray();
-                var pinned=InventorySortOrder.ProtectedCells(layout,quickSlots.SortProtectedCells(inv),reserveEquipment);
+                var pinned=InventorySortOrder.ProtectedCells(layout,quickSlots.SortProtectedCells(inv),reserveEquipment,manualLocks);
                 var keys=new InventorySortItem[items.Length];
                 for(int id=0;id<items.Length;id++)
                 {

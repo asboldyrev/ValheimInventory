@@ -2,7 +2,7 @@
 
 Lucide — https://lucide.dev and https://github.com/lucide-icons/lucide
 
-Icons: `arrow-down-a-z`, `weight`, `list-tree`, `combine`. Original SVGs are in `assets/lucide`; the DLL contains antialiased raster derivatives of those SVGs.
+Icons: `arrow-down-a-z`, `weight`, `list-tree`, `combine`, `lock`. Original SVGs are in `assets/lucide`; the DLL contains antialiased raster derivatives of those SVGs.
 
 ISC License
 
