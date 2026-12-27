@@ -799,6 +799,47 @@ Console.WriteLine("Stack identity and transactional rollback tests passed.");
     var protectedOrigin=EquipmentOrder.Arrange(crowded,crowdedKinds,w,new[]{10});
     Check(protectedOrigin.SequenceEqual(crowded),"Full inventory defers equipment swap rather than fill locked origin");
 }
+// Take All visits source positions before its normal placement fallback.
+// Both manual and equipment reservation are independent; only ordinary
+// batch transfers are blocked at this first positional attempt.
+{
+    const int w=8,h=6;
+    var occupied=new bool[w*h];
+    int lockedCell=11,lockedStack=10,equipmentCell=47,normalCell=8;
+    occupied[lockedStack]=true;
+    foreach(bool equipment in new[]{false,true})
+    foreach(bool manual in new[]{false,true})
+    {
+        var mask=ReservationPolicy.ReservedCells(w,h,equipment,manual?new[]{lockedCell,lockedStack}:null);
+        Check(ReservationPolicy.BlockBatchPosition(true,false,false,occupied,mask,lockedCell)==manual,
+            "Ordinary Take All must not place into an empty manual reservation");
+        Check(ReservationPolicy.BlockBatchPosition(true,false,false,occupied,mask,equipmentCell)==equipment,
+            "Ordinary Take All must respect equipment reservation independently");
+        Check(!ReservationPolicy.BlockBatchPosition(true,false,false,occupied,mask,lockedStack),
+            "Native stacking at an occupied locked coordinate remains allowed");
+        Check(!ReservationPolicy.BlockBatchPosition(true,false,false,occupied,mask,normalCell),
+            "Unreserved same-position Take All unchanged");
+        Check(!ReservationPolicy.BlockBatchPosition(false,false,false,occupied,mask,lockedCell),
+            "No positional block outside batch transfer");
+        Check(!ReservationPolicy.BlockBatchPosition(true,true,false,occupied,mask,lockedCell) &&
+            !ReservationPolicy.BlockBatchPosition(true,true,false,occupied,mask,equipmentCell),
+            "Grave recovery never blocks a native positional placement");
+        Check(!ReservationPolicy.BlockBatchPosition(true,false,true,occupied,mask,lockedCell),
+            "Explicit manual drop is not a batch placement");
+    }
+    var reserved=ReservationPolicy.ReservedCells(w,h,true,new[]{lockedCell});
+    var tight=Enumerable.Repeat(true,w*h).ToArray();
+    tight[lockedCell]=false; tight[equipmentCell]=false;
+    Check(ReservationPolicy.BlockBatchPosition(true,false,false,tight,reserved,lockedCell) &&
+        ReservationPolicy.FindAvailable(tight,reserved,w,h,true)==-1,
+        "When only reserved cells remain, neither positional nor fallback placement is possible");
+    tight[normalCell]=false;
+    Check(ReservationPolicy.BlockBatchPosition(true,false,false,tight,reserved,lockedCell) &&
+        ReservationPolicy.FindAvailable(tight,reserved,w,h,true)==normalCell,
+        "After a rejected same-coordinate move, fallback finds an ordinary empty cell");
+}
+Console.WriteLine("Take All positional reservation tests passed.");
+
 Console.WriteLine("Manual slot lock persistence, priority, independent reservation and recovery tests passed.");
 
 sealed class MockGrid { }

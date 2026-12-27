@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.30 — experimental
+- Guard recognized positional add/move calls in ordinary-container Take All, including the granted network response. Skip only empty reserved targets so the native bulk transfer can retry ordinary placement; keep existing stack additions, manual drops and grave recovery unchanged.
+- Move the Lucide manual-lock marker to the right, above the stack count.
+- Record the reported equipment-swap case from a reserved locked source as a deferred behavior decision. Do not change equipment arrangement.
+- Add batch-position regression tests for both reservation settings, ordinary and grave transfers, occupied locked stacks, native fallback and full inventories.
+
 ## 0.1.29 — experimental
 - Add opt-in manual inventory slot locks (disabled by default); configurable Alt+L while hovering a cell, Lucide lock marker only for active locks, local coordinate persistence and clear-all action. Disabled/dormant coordinates are retained but inactive.
 - Protect empty and occupied locks from sorting; replenish manual locks after hotbar and saved quick slots but before ordinary stacks, never drain them. Exclude equipment cells while displayed as equipment.

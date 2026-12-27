@@ -125,6 +125,15 @@ namespace ValheimInventory
             return next>=0?next:allowFallback?nativeCell:-1;
         }
 
+        // Take All may first attempt a positional transfer to the source
+        // coordinate. Refuse only reserved empty targets and let the native
+        // batch operation retry normal placement. Existing compatible stacks
+        // must continue to be governed by the game's own stacking rules.
+        internal static bool BlockBatchPosition(bool batch,bool grave,bool explicitDrop,bool[] occupied,bool[] reserved,int cell)
+            => batch && !grave && !explicitDrop && occupied!=null && reserved!=null &&
+                occupied.Length==reserved.Length && cell>=0 && cell<occupied.Length &&
+                reserved[cell] && !occupied[cell];
+
         internal static bool IsIncomingContainerTransfer(bool dragging, bool clickedContainer,
             bool clickedPlayer, bool draggedFromContainer)
             => dragging ? clickedPlayer && draggedFromContainer : clickedContainer;

@@ -18,9 +18,10 @@ namespace ValheimInventory
         [ThreadStatic] private static int depth;
         [ThreadStatic] private static int chestDepth;
         [ThreadStatic] private static int explicitChestDepth;
+        [ThreadStatic] private static int batchChestDepth;
         [ThreadStatic] private static int craftDepth;
         [ThreadStatic] private static int graveDepth;
-        private enum TransferScope { None, Chest, ExplicitChest, Grave }
+        private enum TransferScope { None, Chest, ExplicitChest, BatchChest, Grave }
         [ThreadStatic] private static UpgradeContext upgradeContext;
         private sealed class UpgradeContext
         {
@@ -35,7 +36,7 @@ namespace ValheimInventory
         }
         private FieldInfo craftRecipe, craftUpgrade, multiCrafting, multiAmount;
         private bool loggedUnknownCraft, loggedCraftFallback;
-        private bool loggedChestScope;
+        private bool loggedChestScope, loggedBatchPosition;
         private readonly InventoryPlugin plugin;
         private readonly Action<string> warn, log;
         private Harmony harmony;
@@ -91,7 +92,7 @@ namespace ValheimInventory
                 InstallChest();
                 InstallTakeAll();
                 InstallCraft();
-                InstallGrave();
+                InstallContainerTakeAll();
             }
             catch (Exception e) { warn("Pickup reservation installation failed: " + e); Dispose(); }
         }
@@ -116,28 +117,67 @@ namespace ValheimInventory
         private void InstallTakeAll()
         {
             var method = Exact(typeof(InventoryGui), "OnTakeAll", typeof(void));
-            if (method == null)
-            { warn("Take All reservation unavailable: unknown OnTakeAll signature."); return; }
-            Patch(method, prefix: nameof(EnterTakeAll), finalizer: nameof(ExitTransfer));
-            log("Take All reservation installed: " + method);
+            if (method == null) warn("Take All reservation: unknown OnTakeAll signature.");
+            else
+            {
+                Patch(method, prefix: nameof(EnterTakeAll), finalizer: nameof(ExitTransfer));
+                log("Take All reservation installed: " + method);
+            }
+            // Native MoveAll can try the source item's exact coordinates
+            // before a generic FindEmptySlot search. Reject just that empty
+            // reserved position. The original bulk-transfer code handles the
+            // fallback and never loses ownership of a rejected source item.
+            int guarded=0;
+            foreach(var m in typeof(Inventory).GetMethods(Flags).Where(m=>!m.IsStatic &&
+                m.Name=="AddItem" && m.ReturnType==typeof(bool)))
+            {
+                var ps=m.GetParameters();
+                if(ps.Length>=4 && ps[0].ParameterType==typeof(ItemDrop.ItemData) &&
+                    ps[1].ParameterType==typeof(int) && ps[2].ParameterType==typeof(int) &&
+                    ps[3].ParameterType==typeof(int) &&
+                    (ps.Length==4 || (ps.Length==5 && ps[4].ParameterType==typeof(bool))))
+                {
+                    Patch(m,prefix:nameof(BatchAddPositionPrefix));
+                    guarded++;
+                    log("Take All positional guard: "+m);
+                }
+                else if(ps.Length==2 && ps[0].ParameterType==typeof(ItemDrop.ItemData) &&
+                    ps[1].ParameterType==typeof(Vector2i))
+                {
+                    Patch(m,prefix:nameof(BatchAddVectorPrefix));
+                    guarded++;
+                    log("Take All positional guard: "+m);
+                }
+            }
+            // Some supported game builds also expose the positional native
+            // MoveItemToThis overload. Guard at its entry before source mutation.
+            var move=Exact(typeof(Inventory),"MoveItemToThis",typeof(bool),
+                typeof(Inventory),typeof(ItemDrop.ItemData),typeof(int),typeof(int),typeof(int));
+            if(move!=null)
+            {
+                Patch(move,prefix:nameof(BatchMovePositionPrefix));
+                guarded++;
+                log("Take All positional guard: "+move);
+            }
+            if(guarded==0) warn("Take All reservation: positional transfer API unrecognized; native fallback preserved.");
         }
 
-        private void InstallGrave()
+        private void InstallContainerTakeAll()
         {
             // The initial interaction can request a network response; scoping
             // only InventoryGui.OnTakeAll would miss the later transaction.
-            // Neither callback is replaced. Unrecognized signatures stay native.
+            // Classify both ordinary containers and graves at the real callback.
             try
             {
                 var take = Exact(typeof(Container), "TakeAll", typeof(bool), typeof(Humanoid));
                 var response = Exact(typeof(Container), "RPC_TakeAllResponse", typeof(void), typeof(long), typeof(bool));
-                if (take != null) Patch(take, prefix: nameof(EnterGraveTakeAll), finalizer: nameof(ExitTransfer));
-                else warn("Grave reservation: unknown Container.TakeAll signature; native behavior preserved.");
-                if (response != null) Patch(response, prefix: nameof(EnterGraveResponse), finalizer: nameof(ExitTransfer));
-                else warn("Grave reservation: unknown RPC_TakeAllResponse signature; native behavior preserved.");
-                log($"Grave reservation installed: TakeAll={take != null}, RPC response={response != null}; UI transfers use the existing callbacks.");
+                if (take != null) Patch(take, prefix: nameof(EnterContainerTakeAll), finalizer: nameof(ExitTransfer));
+                else warn("Take All reservation: unknown Container.TakeAll signature; native behavior preserved.");
+                if (response != null) Patch(response, prefix: nameof(EnterContainerResponse), finalizer: nameof(ExitTransfer));
+                else warn("Take All reservation: unknown RPC_TakeAllResponse signature; native behavior preserved.");
+                log($"Grave reservation installed: TakeAll={take != null}, RPC response={response != null}; ordinary Take All uses the same scoped callbacks.");
             }
-            catch (Exception e) { warn("Grave reservation hook unavailable: " + e); }
+            catch (Exception e) { warn("Take All / grave reservation hook unavailable: " + e); }
         }
 
         private void InstallCraft()
@@ -284,7 +324,7 @@ namespace ValheimInventory
         private static bool IsGrave(Container container)
             => container != null && container.GetComponentInParent<TombStone>() != null;
 
-        private static void BeginTransfer(PickupReservation owner, bool grave, string origin, out TransferScope state,bool explicitDrop=false)
+        private static void BeginTransfer(PickupReservation owner, bool grave, string origin, out TransferScope state,bool explicitDrop=false,bool batch=false)
         {
             state = TransferScope.None;
             if (grave)
@@ -302,11 +342,12 @@ namespace ValheimInventory
                 }
                 chestDepth++;
                 if(explicitDrop) explicitChestDepth++;
-                state = explicitDrop?TransferScope.ExplicitChest:TransferScope.Chest;
+                if(batch) batchChestDepth++;
+                state = batch?TransferScope.BatchChest:explicitDrop?TransferScope.ExplicitChest:TransferScope.Chest;
             }
         }
 
-        private static void EnterGrave(Container container, Player player, string origin, out TransferScope state)
+        private static void EnterContainerBatch(Container container, Player player, string origin, out TransferScope state)
         {
             state = TransferScope.None;
             var owner = current;
@@ -314,22 +355,24 @@ namespace ValheimInventory
                 !ReferenceEquals(player, Player.m_localPlayer)) return;
             try
             {
-                if (!IsGrave(container)) return;
+                if (container==null) return;
                 var source = container.GetInventory();
                 var personal = player.GetInventory();
                 if (source == null || personal == null || ReferenceEquals(source, personal)) return;
-                BeginTransfer(owner, true, origin, out state);
+                bool grave=IsGrave(container);
+                if(!grave && batchChestDepth==0) owner.log("Take All reservation: ordinary container "+origin+" scope active.");
+                BeginTransfer(owner, grave, origin, out state,batch:true);
             }
-            catch (Exception e) { owner.warn("Grave reservation context unavailable; native transfer preserved: " + e); }
+            catch (Exception e) { owner.warn("Take All reservation context unavailable; native transfer preserved: " + e); }
         }
 
-        private static void EnterGraveTakeAll(Container __instance, Humanoid __0, out TransferScope __state)
-            => EnterGrave(__instance, __0 as Player, "world Take All", out __state);
+        private static void EnterContainerTakeAll(Container __instance, Humanoid __0, out TransferScope __state)
+            => EnterContainerBatch(__instance, __0 as Player, "world Take All", out __state);
 
-        private static void EnterGraveResponse(Container __instance, bool __1, out TransferScope __state)
+        private static void EnterContainerResponse(Container __instance, bool __1, out TransferScope __state)
         {
             __state = TransferScope.None;
-            if (__1) EnterGrave(__instance, Player.m_localPlayer, "granted Take All response", out __state);
+            if (__1) EnterContainerBatch(__instance, Player.m_localPlayer, "granted Take All response", out __state);
         }
 
         private static void EnterTakeAll(InventoryGui __instance, out TransferScope __state)
@@ -347,7 +390,7 @@ namespace ValheimInventory
                 if (source == null || personal == null || ReferenceEquals(source, personal)) return;
                 bool grave = IsGrave(container);
                 if (!grave) owner.log("Take All reservation: ordinary container scope active.");
-                BeginTransfer(owner, grave, "inventory Take All", out __state);
+                BeginTransfer(owner, grave, "inventory Take All", out __state,batch:true);
             }
             catch (Exception e)
             {
@@ -386,8 +429,9 @@ namespace ValheimInventory
         private static void ExitTransfer(TransferScope __state)
         {
             if (__state == TransferScope.Grave && graveDepth > 0) graveDepth--;
-            if ((__state == TransferScope.Chest || __state == TransferScope.ExplicitChest) && chestDepth > 0) chestDepth--;
+            if ((__state == TransferScope.Chest || __state == TransferScope.ExplicitChest || __state == TransferScope.BatchChest) && chestDepth > 0) chestDepth--;
             if (__state == TransferScope.ExplicitChest && explicitChestDepth > 0) explicitChestDepth--;
+            if (__state == TransferScope.BatchChest && batchChestDepth > 0) batchChestDepth--;
         }
 
         private static void EnterPickup(Humanoid __instance, out bool __state)
@@ -471,6 +515,36 @@ namespace ValheimInventory
                 return;
             }
             __result = next < 0 ? new Vector2i(-1,-1) : new Vector2i(next%w,next/w);
+        }
+
+        private static bool BlockBatchPosition(Inventory inv,int x,int y)
+        {
+            if(batchChestDepth<=0 || graveDepth>0 || explicitChestDepth>0 ||
+                !Snapshot(inv,out var occupied,out var reserved,out int w,out int h) ||
+                x<0 || y<0 || x>=w || y>=h) return false;
+            if(!ReservationPolicy.BlockBatchPosition(true,false,false,occupied,reserved,y*w+x)) return false;
+            if(!current.loggedBatchPosition)
+            {
+                current.loggedBatchPosition=true;
+                current.log($"Take All reservation: skipped positional transfer to reserved empty cell ({x+1},{y+1}); native retry.");
+            }
+            return true;
+        }
+
+        private static bool BatchAddPositionPrefix(Inventory __instance,int __2,int __3,ref bool __result)
+        {
+            if(!BlockBatchPosition(__instance,__2,__3)) return true;
+            __result=false; return false;
+        }
+        private static bool BatchAddVectorPrefix(Inventory __instance,Vector2i __1,ref bool __result)
+        {
+            if(!BlockBatchPosition(__instance,__1.x,__1.y)) return true;
+            __result=false; return false;
+        }
+        private static bool BatchMovePositionPrefix(Inventory __instance,int __3,int __4,ref bool __result)
+        {
+            if(!BlockBatchPosition(__instance,__3,__4)) return true;
+            __result=false; return false;
         }
 
         private static void EmptyPostfix(Inventory __instance, ref int __result)

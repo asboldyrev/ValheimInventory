@@ -344,10 +344,11 @@ namespace ValheimInventory
             cell.LockIcon.gameObject.SetActive(locked);
             if(!locked) return;
             float size=Mathf.Min(cell.Rect.rect.width,cell.Rect.rect.height)*.22f;
-            // Lower-left above the durability bar; keep quality, hotkey index
-            // and bottom-right stack labels unobscured as far as possible.
-            Ui.Place(cell.LockIcon.rectTransform,Vector2.zero,Vector2.zero,
-                cell.Rect.rect.width*.05f,cell.Rect.rect.height*.19f,size,size);
+            // Right-hand corner, lifted above the native bottom stack count.
+            // Avoid the top-right quality number and bottom durability bar.
+            var lowerRight=new Vector2(1f,0f);
+            Ui.Place(cell.LockIcon.rectTransform,lowerRight,lowerRight,
+                -cell.Rect.rect.width*.05f,cell.Rect.rect.height*.24f,size,size);
             cell.LockIcon.color=ModCore.UI.C(Tone.Accent);
             cell.LockIcon.rectTransform.SetAsLastSibling();
         }
