@@ -963,3 +963,21 @@ sealed class MergePrefab
 {
     public string Name="Wood";
 }
+
+foreach(var width in new[]{24f,49f,105f,151f,320f})
+foreach(var count in new[]{0,1,2,3,7,40,181})
+{
+    var recipeGrid=new CraftRecipeLayout(count,width);
+    Check(recipeGrid.Columns>=1 && recipeGrid.Columns<=5,"Recipe grid column bounds");
+    Check(recipeGrid.Rows==(count+recipeGrid.Columns-1)/recipeGrid.Columns,"Recipe grid row count");
+    for(int i=0;i<count;i++)
+    {
+        Check(recipeGrid.X(i)>=0 && recipeGrid.X(i)+recipeGrid.Cell<=width+.01f,"Recipe grid fits width");
+        Check(recipeGrid.Y(i)>=0 && recipeGrid.Y(i)+recipeGrid.Cell<=recipeGrid.Height+.01f,"Recipe grid fits height");
+        if(i>0 && i%recipeGrid.Columns!=0)Check(recipeGrid.X(i)>recipeGrid.X(i-1),"Recipe grid column order");
+        if(i>=recipeGrid.Columns)Check(recipeGrid.Y(i)>recipeGrid.Y(i-recipeGrid.Columns),"Recipe grid row order");
+    }
+}
+Check(new CraftRecipeLayout(0,160).Height==0,"Empty recipe grid");
+Check(new CraftRecipeLayout(7,150).Columns==3,"Three recipe columns");
+Console.WriteLine("Crafting recipe grid layout tests passed.");

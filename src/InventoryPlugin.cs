@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.31";
+        public const string Version = "0.1.32";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -32,6 +32,10 @@ namespace ValheimInventory
         private InventoryStackMerger merger;
         private ManualSlotLocks locks;
         private bool quickViewFailed;
+        private CraftingPreview crafting;
+        private ConfigEntry<bool> craftingEnabled;
+        private ConfigEntry<CraftRecipeView> recipeView;
+        private bool craftingFailed,declutterPresent;
         private bool ReservationBase => isActiveAndEnabled && !failed && !arrangeFailed && preview != null && arrange != null && preview.Value && arrange.Value && !ModCore.SettingsOpen;
         internal bool ReservationEnabled => ReservationBase && reserveEquipment != null && reserveEquipment.Value;
         internal bool LockReservationEnabled => isActiveAndEnabled && !failed && !ModCore.SettingsOpen && locks!=null && locks.Reserve;
@@ -61,6 +65,19 @@ namespace ValheimInventory
             section.AddToggle(reserveEquipment, () => ModCore.Translate("Reserve equipment cells", "Резервировать ячейки экипировки", "Ausrüstungsplätze reservieren"));
             section.AddSlider(sortButtonSize, () => ModCore.Translate("Sort button size", "Размер кнопок сортировки", "Größe der Sortierschaltflächen"),
                 InventoryWindowLayout.MinSortSize, InventoryWindowLayout.MaxSortSize);
+            var craftSettings=registration.AddSection(()=>ModCore.Translate("Crafting","Ремесло","Handwerk"));
+            craftingEnabled=Config.Bind("Crafting","Themed crafting",true,"Apply the Core theme to hand crafting and crafting stations.");
+            recipeView=Config.Bind("Crafting","Recipe view",CraftRecipeView.List,"List or icon grid. The native recipe order and crafting mechanics are unchanged.");
+            craftSettings.AddToggle(craftingEnabled,()=>ModCore.Translate("Custom crafting interface","Новый интерфейс ремесла","Eigene Handwerksoberfläche"));
+            craftSettings.AddChoice(recipeView,()=>ModCore.Translate("Recipe view","Вид рецептов","Rezeptansicht"),
+                new[]{CraftRecipeView.List,CraftRecipeView.Grid},
+                v=>v==CraftRecipeView.Grid?ModCore.Translate("Grid","Сетка","Raster"):ModCore.Translate("List","Список","Liste"));
+            crafting=new CraftingPreview(m=>Logger.LogInfo(m));
+            foreach(var mod in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
+                if(mod.Metadata.GUID.IndexOf("declutter",StringComparison.OrdinalIgnoreCase)>=0 ||
+                    mod.Metadata.Name.IndexOf("declutter",StringComparison.OrdinalIgnoreCase)>=0)
+                    declutterPresent=true;
+            if(declutterPresent)Logger.LogWarning("Declutter detected; crafting preview is disabled to avoid competing recipe layouts. Other inventory features remain enabled.");
             locks = new ManualSlotLocks(Config,registration,ToggleHoveredLock);
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
             merger = new InventoryStackMerger(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
@@ -97,6 +114,7 @@ namespace ValheimInventory
 
         private void LateUpdate()
         {
+            TickCrafting();
             if (view == null || failed) { TickQuickSlots(); return; }
             bool arrangementEnabled = preview.Value && arrange.Value;
             if (lastArrangeEnabled != arrangementEnabled)
@@ -131,6 +149,24 @@ namespace ValheimInventory
             TickQuickSlots();
         }
 
+        private void TickCrafting()
+        {
+            if(crafting==null || craftingFailed || declutterPresent)return;
+            try
+            {
+                if(!craftingEnabled.Value || Player.m_localPlayer==null)crafting.Restore();
+                else if(!ModCore.SettingsOpen && InventoryGui.IsVisible())crafting.Tick(recipeView.Value);
+                else if(!crafting.VisualsVisible)crafting.Restore();
+                // Do not unskin the still-visible native closing animation.
+            }
+            catch(Exception e)
+            {
+                craftingFailed=true;
+                try { crafting.Restore(); } catch(Exception restore) { Logger.LogWarning("Crafting restore: "+restore); }
+                Logger.LogWarning("Crafting preview disabled; native crafting retained: "+e);
+            }
+        }
+
         private void SortInventory(InventorySortMode mode)
         {
             if(!isActiveAndEnabled || failed || view==null || !view.Active) return;
@@ -160,7 +196,7 @@ namespace ValheimInventory
             catch (Exception e) { quickViewFailed = true; quickSlots.Hide(); Logger.LogWarning("Quick slot display disabled: " + e); }
         }
 
-        private void OnDisable() { view?.Restore(); quickSlots?.Hide(); }
-        private void OnDestroy() { quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
+        private void OnDisable() { crafting?.Restore(); view?.Restore(); quickSlots?.Hide(); }
+        private void OnDestroy() { crafting?.Restore(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
     }
 }

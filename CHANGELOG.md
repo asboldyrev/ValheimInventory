@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.32 — experimental
+- First crafting UI iteration: shared dark Core window for inventory and station crafting, native controls retained; independently toggle theming and List/Grid recipe presentation.
+- Preserve native recipe order, selected details, crafting/upgrade requirements, repair, variant controls and scroll interaction. Grid geometry is reversible; no recipe/item mutation.
+- Skip crafting theming when Declutter is loaded; inventory features remain available. Record future search, sorting and filters as separate work.
+- Add pure recipe grid geometry tests; verify visual layout and native interactions in-game on multiple stations.
+
 ## 0.1.31 — experimental
 - Add independent container-only sorting (name, weight, item type) and combine stacks to a vertical detached toolbar outside the container's upper-right corner. Share native Core button style, Lucide icons, hover hints, action divider and size setting with the player toolbar.
 - All container cells participate, including the first row and single-slot gifts. No player equipment, locks or quick-slot reservations apply. Separate sorting and merging preserve quantities, positions of remaining stacks and meaningful identity, including cheat-state compatibility.

@@ -1,0 +1,370 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using ValheimModCore;
+using ValheimModCore.UI;
+
+namespace ValheimInventory
+{
+    // One skin for hand crafting and every crafting station. The game's actual
+    // controls and recipe entries remain in place, with their own listeners,
+    // visibility, selection, resource checks and crafting/upgrade progress.
+    internal sealed class CraftingPreview
+    {
+        private static readonly Vector2 TopLeft=new Vector2(0,1);
+        private readonly Action<string> log;
+        private InventoryGui gui;
+        private RectTransform root,info,list;
+        private ScrollRect scroll;
+        private readonly List<Action> chromeUndo=new List<Action>();
+        private readonly List<Row> rows=new List<Row>();
+        private CraftRecipeView applied;
+        private float width=-1, viewportWidth=-1;
+        private float oldListHeight,oldContentHeight,appliedListHeight,appliedContentHeight;
+        private bool gridApplied;
+        private RectTransform scrollContent;
+
+        internal CraftingPreview(Action<string> log) { this.log=log; }
+        internal bool VisualsVisible => root!=null && root.gameObject.activeInHierarchy;
+        private static RectTransform Rect(object value)=>EquipmentPreview.TransformOf(value) as RectTransform;
+        private static RectTransform Child(Transform parent,string name)=>parent!=null?parent.Find(name) as RectTransform:null;
+        private static object Read(object value,string name)
+        {
+            var field=EquipmentPreview.Read(value,name);
+            if(field!=null || value==null) return field;
+            var property=value.GetType().GetProperty(name,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic);
+            return property!=null && property.GetIndexParameters().Length==0?property.GetValue(value,null):null;
+        }
+        private static void Put(RectTransform r,float x,float y,float w,float h)
+        {
+            if(r==null) return;
+            r.anchorMin=r.anchorMax=r.pivot=TopLeft;
+            r.anchoredPosition=new Vector2(x,-y); r.sizeDelta=new Vector2(w,h);
+        }
+        private static Action SaveRect(RectTransform r)
+        {
+            var min=r.anchorMin; var max=r.anchorMax; var pivot=r.pivot;
+            var size=r.sizeDelta; var pos=r.anchoredPosition3D;
+            return ()=>{ if(r!=null){r.anchorMin=min;r.anchorMax=max;r.pivot=pivot;r.sizeDelta=size;r.anchoredPosition3D=pos;} };
+        }
+        private static Action Paint(Image image,Surface surface,Color? tint=null)
+        {
+            var sprite=image.sprite; var over=image.overrideSprite; var type=image.type;
+            var color=image.color; var aspect=image.preserveAspect;
+            image.sprite=ModCore.UI.Theme.Art(surface); image.overrideSprite=null;
+            image.type=Image.Type.Sliced; image.preserveAspect=false; image.color=tint??Color.white;
+            return ()=>{if(image!=null){image.sprite=sprite;image.overrideSprite=over==sprite?null:over;
+                image.type=type;image.color=color;image.preserveAspect=aspect;}};
+        }
+        private static Action PaintText(TMP_Text t,TextRole role,bool strong,bool replaceColor,bool left=false)
+        {
+            var font=t.font;var material=t.fontSharedMaterial;var style=t.fontStyle;
+            var color=t.color;var alignment=t.alignment;
+            var size=t.fontSize;var min=t.fontSizeMin;var max=t.fontSizeMax;var auto=t.enableAutoSizing;
+            var core=ModCore.UI.Theme.Font(role);if(core!=null)t.font=core;
+            t.fontStyle=strong?FontStyles.Bold:FontStyles.Normal;
+            if(replaceColor)t.color=ModCore.UI.C(Tone.Ink);
+            if(left)t.alignment=TextAlignmentOptions.MidlineLeft;
+            if(role==TextRole.Title){t.enableAutoSizing=true;t.fontSizeMax=Mathf.Min(25,size);
+                t.fontSizeMin=Mathf.Min(12,t.fontSizeMax);}
+            return ()=>{if(t!=null){t.font=font;if(material!=null)t.fontSharedMaterial=material;
+                t.fontStyle=style;if(replaceColor)t.color=color;t.alignment=alignment;
+                t.fontSize=size;t.fontSizeMin=min;t.fontSizeMax=max;t.enableAutoSizing=auto;}};
+        }
+        private static Action Hide(Graphic g)
+        {
+            var enabled=g.enabled;g.enabled=false;
+            return ()=>{if(g!=null)g.enabled=enabled;};
+        }
+        // Only replace the known native background, never a parent CanvasGroup
+        // or a child containing interactive controls. Preserve pointer blocking.
+        private void Window(RectTransform parent,string name)
+        {
+            if(parent==null)return;
+            var bg=Child(parent,"Bkg")??Child(parent,"bkg")??Child(parent,"Background")??Child(parent,"background");
+            if(bg==null)
+            {
+                // Some character menu versions use an Image on the root.
+                var direct=parent.GetComponent<Image>();
+                if(direct!=null)chromeUndo.Add(Paint(direct,Surface.Window));
+                return;
+            }
+            var old=bg.GetComponent<Graphic>();
+            if(old==null)return;
+            var frame=InventoryCellSkin.OpaqueWindow(parent,name);
+            frame.anchorMin=bg.anchorMin;frame.anchorMax=bg.anchorMax;frame.pivot=bg.pivot;
+            frame.anchoredPosition3D=bg.anchoredPosition3D;frame.sizeDelta=bg.sizeDelta;
+            frame.localScale=bg.localScale;frame.localRotation=bg.localRotation;
+            frame.SetSiblingIndex(bg.GetSiblingIndex());
+            frame.GetComponent<Image>().raycastTarget=old.raycastTarget;
+            chromeUndo.Add(()=>EquipmentPreview.DestroyNode(frame));
+            chromeUndo.Add(Hide(old));
+            foreach(string decor in new[]{"Darken","BraidLineHorisontalMedium","TitlePanel"})
+            {
+                var node=Child(parent,decor);
+                var graphic=node!=null?node.GetComponent<Image>():null;
+                if(graphic!=null && node.GetComponentInChildren<Selectable>(true)==null)
+                    chromeUndo.Add(Hide(graphic));
+            }
+        }
+        private void SkinButton(Button button,bool textButton)
+        {
+            if(button==null || !(button.targetGraphic is Image bg)) return;
+            // Do not turn standalone repair/character icons into solid squares.
+            if(!textButton && button.GetComponentsInChildren<Image>(true).Length<2)return;
+            if(bg.transform!=button.transform && bg.name.IndexOf("bkg",StringComparison.OrdinalIgnoreCase)<0 &&
+                bg.name.IndexOf("background",StringComparison.OrdinalIgnoreCase)<0) return;
+            chromeUndo.Add(Paint(bg,Surface.Button));
+            var transition=button.transition;var colors=button.colors;
+            var c=colors;c.normalColor=Color.white;c.highlightedColor=ModCore.UI.C(Tone.Hover);
+            c.pressedColor=ModCore.UI.C(Tone.Pressed);c.selectedColor=Color.white;
+            c.disabledColor=new Color(.65f,.65f,.65f,1);
+            // Tabs may use their own sprite/animation to show the active tab.
+            if(transition!=Selectable.Transition.Animation && transition!=Selectable.Transition.SpriteSwap)
+            {
+                button.transition=Selectable.Transition.ColorTint;button.colors=c;
+                chromeUndo.Add(()=>{if(button!=null){button.transition=transition;button.colors=colors;}});
+            }
+            foreach(var label in button.GetComponentsInChildren<TMP_Text>(true))
+                chromeUndo.Add(PaintText(label,TextRole.Body,true,true));
+        }
+        private void SkinButtonField(string field,bool textButton)
+        {
+            var value=Read(gui,field);
+            SkinButton(value as Button??EquipmentPreview.TransformOf(value)?.GetComponent<Button>(),textButton);
+        }
+        private bool Attach(InventoryGui current)
+        {
+            gui=current;
+            root=Rect(Read(gui,"m_crafting"));
+            info=Rect(Read(gui,"m_info"));
+            list=Rect(Read(gui,"m_recipeListRoot"));
+            if(root==null || list==null || !list.IsChildOf(root))return false;
+            for(var p=list.parent;p!=null && p!=root;p=p.parent)
+            {
+                var candidate=p.GetComponent<ScrollRect>();
+                if(candidate!=null && candidate.content!=null &&
+                    (candidate.content==list || list.IsChildOf(candidate.content)))
+                {scroll=candidate;break;}
+            }
+            if(scroll==null)
+            {
+                foreach(var candidate in root.GetComponentsInChildren<ScrollRect>(true))
+                    if(candidate.content!=null && (candidate.content==list || list.IsChildOf(candidate.content)))
+                    {scroll=candidate;break;}
+            }
+
+            Window(root,"ValheimInventory.CraftingWindow");
+            Window(info,"ValheimInventory.CharacterWindow");
+            var topic=Child(root,"topic")?.GetComponent<TMP_Text>();
+            if(topic!=null)chromeUndo.Add(PaintText(topic,TextRole.Title,true,true,true));
+            // Frame material wells individually; never touch their icons/counts.
+            for(int i=0;i<root.childCount;i++)
+            {
+                var node=root.GetChild(i);
+                if(node.name.StartsWith("res_bkg",StringComparison.OrdinalIgnoreCase))
+                {
+                    var img=node.GetComponent<Image>();
+                    if(img!=null)chromeUndo.Add(Paint(img,Surface.Card));
+                }
+            }
+            var name=Read(gui,"m_recipeName") as TMP_Text;
+            if(name!=null)chromeUndo.Add(PaintText(name,TextRole.Title,true,false));
+            var description=Read(gui,"m_recipeDecription") as TMP_Text;
+            if(description!=null)chromeUndo.Add(PaintText(description,TextRole.Body,false,false));
+            SkinButtonField("m_craftButton",true);
+            SkinButtonField("m_variantButton",true);
+            SkinButtonField("m_repairButton",false);
+            // Leave native tab selection and repair glow intact.
+            var tabs=Child(root,"TabsButtons");
+            if(tabs!=null)
+            {
+                foreach(var b in tabs.GetComponentsInChildren<Button>(true))
+                    if(b.transition==Selectable.Transition.ColorTint || b.transition==Selectable.Transition.None)SkinButton(b,true);
+                    else foreach(var t in b.GetComponentsInChildren<TMP_Text>(true))
+                        chromeUndo.Add(PaintText(t,TextRole.Body,true,false));
+            }
+            log("Crafting preview attached (native recipe list and station controls).");
+            return true;
+        }
+
+        // The native recipe array is the authoritative order. No sorting,
+        // filtering or recreation of entries in this iteration.
+        private List<RectTransform> CurrentRows()
+        {
+            var result=new List<RectTransform>();
+            if(Read(gui,"m_availableRecipes") is IList data)
+            {
+                foreach(var entry in data)
+                {
+                    var r=Rect(Read(entry,"InterfaceElement")??Read(entry,"m_interfaceElement"));
+                    if(r==null || r.parent!=list || Child(r,"icon")==null || Child(r,"name")==null)
+                        {result.Clear();break;}
+                    result.Add(r);
+                }
+                if(result.Count==data.Count)return result;
+            }
+            // For builds using a different recipe-pair member name, native
+            // direct children in their actual visual order are a safe fallback.
+            for(int i=0;i<list.childCount;i++)
+            {
+                var r=list.GetChild(i) as RectTransform;
+                if(r!=null && r.gameObject.activeSelf && Child(r,"icon")!=null && Child(r,"name")!=null)
+                    result.Add(r);
+            }
+            if(rows.Count!=0)
+            {
+                // In grid mode a row's position is not the original list index.
+                // Keep native identity/order if these exact entries survived.
+                var ordered=new List<RectTransform>();
+                foreach(var row in rows)if(result.Contains(row.Rect))ordered.Add(row.Rect);
+                foreach(var r in result)if(!ordered.Contains(r))ordered.Add(r);
+                if(ordered.Count==result.Count && ordered.Count==rows.Count)return ordered;
+            }
+            result.Sort((a,b)=>b.anchoredPosition.y.CompareTo(a.anchoredPosition.y));
+            return result;
+        }
+        private sealed class Row
+        {
+            internal readonly RectTransform Rect;
+            private readonly List<Action> undo=new List<Action>(),geometry=new List<Action>();
+            internal Row(RectTransform row)
+            {
+                Rect=row;
+                var surface=ModCore.UI.Panel(row,"ValheimInventory.RecipeCard",Surface.Card,1,false);
+                Ui.Stretch(surface);surface.SetAsFirstSibling();
+                undo.Add(()=>EquipmentPreview.DestroyNode(surface));
+                var label=Child(row,"name")?.GetComponent<TMP_Text>();
+                if(label!=null)undo.Add(PaintText(label,TextRole.Body,false,false));
+                var selected=Child(row,"selected")?.GetComponent<Image>();
+                if(selected!=null)undo.Add(Paint(selected,Surface.Button,Color.Lerp(Color.white,ModCore.UI.C(Tone.Accent),.32f)));
+            }
+            internal void Grid(float x,float y,float cell)
+            {
+                geometry.Add(SaveRect(Rect));Put(Rect,x,y,cell,cell);
+                void Place(string name,float l,float top,float w,float h)
+                {
+                    var r=Child(Rect,name);if(r==null)return;
+                    geometry.Add(SaveRect(r));Put(r,l,top,w,h);
+                }
+                float caption=Mathf.Clamp(cell*.24f,10,15),pad=3;
+                float iconSize=Mathf.Max(1,cell-caption-2*pad);
+                Place("icon",(cell-iconSize)*.5f,pad,iconSize,iconSize);
+                Place("name",pad,cell-caption-pad,Mathf.Max(1,cell-2*pad),caption);
+                Place("Durability",pad,cell-caption-pad-4,Mathf.Max(1,cell-2*pad),3);
+                Place("QualityLevel",cell-19,pad,16,14);
+                Place("selected",0,0,cell,cell);
+                var text=Child(Rect,"name")?.GetComponent<TMP_Text>();
+                if(text!=null)
+                {
+                    var alignment=text.alignment;var min=text.fontSizeMin;var max=text.fontSizeMax;
+                    var size=text.fontSize;var auto=text.enableAutoSizing;var wrap=text.enableWordWrapping;var overflow=text.overflowMode;
+                    text.alignment=TextAlignmentOptions.Center;text.enableWordWrapping=false;
+                    text.overflowMode=TextOverflowModes.Ellipsis;text.enableAutoSizing=true;
+                    text.fontSize=caption-2;text.fontSizeMin=Mathf.Min(8,caption-2);text.fontSizeMax=caption-2;
+                    geometry.Add(()=>{if(text!=null){text.alignment=alignment;text.enableWordWrapping=wrap;
+                        text.overflowMode=overflow;text.enableAutoSizing=auto;text.fontSize=size;
+                        text.fontSizeMin=min;text.fontSizeMax=max;}});
+                }
+            }
+            internal void Restore()
+            {
+                for(int i=geometry.Count-1;i>=0;i--)geometry[i]();
+                for(int i=undo.Count-1;i>=0;i--)undo[i]();
+            }
+        }
+        private bool Same(List<RectTransform> current)
+        {
+            if(current.Count!=rows.Count)return false;
+            for(int i=0;i<current.Count;i++)if(current[i]!=rows[i].Rect)return false;
+            return true;
+        }
+        private float UsableWidth(List<RectTransform> current)
+        {
+            var viewport=scroll!=null?(scroll.viewport??scroll.transform as RectTransform):null;
+            if(viewport==null || list==null)return 0;
+            // The viewport already excludes the vanilla scrollbar gutter.
+            // Convert its world width into the recipe content's local units.
+            var corners=new Vector3[4];viewport.GetWorldCorners(corners);
+            float w=Mathf.Abs(list.InverseTransformPoint(corners[3]).x-list.InverseTransformPoint(corners[0]).x)-4;
+            
+            return w;
+        }
+        private static void Height(RectTransform r,float height)
+        {
+            if(r==null)return;
+            // Keep the content's top edge in the same position while resizing.
+            var before=r.TransformPoint(new Vector3(0,r.rect.yMax,0));
+            r.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
+            var after=r.TransformPoint(new Vector3(0,r.rect.yMax,0));
+            r.position+=before-after;
+        }
+        private void RestoreRows()
+        {
+            foreach(var row in rows)row.Restore();
+            rows.Clear();
+            if(gridApplied)
+            {
+                // A native rebuild may already have written a new content
+                // height. Never overwrite that new geometry with a stale one.
+                if(list!=null && Mathf.Abs(list.rect.height-appliedListHeight)<.1f)
+                    Height(list,oldListHeight);
+                if(scrollContent!=null && scrollContent!=list && Mathf.Abs(scrollContent.rect.height-appliedContentHeight)<.1f)
+                    Height(scrollContent,oldContentHeight);
+            }
+            gridApplied=false;scrollContent=null;width=-1;viewportWidth=-1;
+        }
+        internal void Tick(CraftRecipeView mode)
+        {
+            var current=InventoryGui.instance;
+            if(current==null){Restore();return;}
+            if(gui!=current || root==null || list==null)
+            {
+                Restore();
+                if(!Attach(current)){Restore();return;}
+            }
+            if(!root.gameObject.activeInHierarchy)return;
+            var recipeRows=CurrentRows();
+            float available=UsableWidth(recipeRows);
+            bool same=Same(recipeRows);
+            bool unchangedGrid=!gridApplied || (list!=null && Mathf.Abs(list.rect.height-appliedListHeight)<.1f);
+            if(same && applied==mode && (mode==CraftRecipeView.List || (unchangedGrid && Mathf.Abs(viewportWidth-available)<.1f)))return;
+            float normalized=scroll!=null?scroll.verticalNormalizedPosition:1;
+            RestoreRows();
+            applied=mode;
+            foreach(var r in recipeRows)if(r!=null)rows.Add(new Row(r));
+            viewportWidth=available;
+            if(mode!=CraftRecipeView.Grid || scroll==null || rows.Count==0)return;
+            available=UsableWidth(recipeRows);
+            viewportWidth=available;
+            if(rows[0].Rect.rect.width>=24)available=Mathf.Min(available,rows[0].Rect.rect.width-2);
+            if(available<24 || float.IsNaN(available) || float.IsInfinity(available))return;
+            width=available;
+            var layout=new CraftRecipeLayout(rows.Count,width);
+            oldListHeight=list.rect.height;scrollContent=scroll.content;
+            oldContentHeight=scrollContent.rect.height;
+            // Record the geometry before native scrolling; resizing list and
+            // ancestor content by the same delta preserves non-list padding.
+            float h=Mathf.Max(0,layout.Height+4);
+            appliedListHeight=h;
+            appliedContentHeight=scrollContent==list?h:Mathf.Max(0,oldContentHeight+h-oldListHeight);
+            gridApplied=true;
+            if(scrollContent!=list)Height(scrollContent,appliedContentHeight);
+            Height(list,h);
+            for(int i=0;i<rows.Count;i++)rows[i].Grid(2+layout.X(i),2+layout.Y(i),layout.Cell);
+            scroll.StopMovement();
+            Canvas.ForceUpdateCanvases();
+            scroll.verticalNormalizedPosition=Mathf.Clamp01(normalized);
+        }
+        internal void Restore()
+        {
+            RestoreRows();
+            for(int i=chromeUndo.Count-1;i>=0;i--)chromeUndo[i]();
+            chromeUndo.Clear();gui=null;root=null;info=null;list=null;scroll=null;
+        }
+    }
+}
