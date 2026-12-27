@@ -7,6 +7,7 @@ namespace ValheimInventory
     internal sealed class InventoryWindowLayout
     {
         internal const int QuickColumns = 4;
+        internal const int ToolbarCount = 4, MergeButtonIndex = 3;
         internal const int MinSortSize = 0, MaxSortSize = 100, DefaultSortSize = 50;
         internal readonly float GridWidth, GridHeight, EquipmentLeft, EquipmentStep,
             BodyHeight, ContentWidth, HeaderHeight, Padding, Width, Height,
@@ -48,6 +49,8 @@ namespace ValheimInventory
             // The maximum is identical to 0.1.24. At the minimum, three
             // buttons plus their two proportionally scaled gaps occupy exactly
             // one native cell width (on unusually wide cells, cap at the max).
+            // Preserve the established three-button slider calibration when
+            // adding the fourth action, rather than shrink existing buttons.
             float maxGap = dx*.10f;
             float maxSize = Math.Min(dx*.72f,cellHeight*.70f);
             float maxGroupWidth = 3*maxSize+2*maxGap;
@@ -56,7 +59,7 @@ namespace ValheimInventory
             float scale = minScale+(1f-minScale)*amount;
             SortSize = maxSize*scale;
             SortGap = maxGap*scale;
-            float groupWidth = 3*SortSize+2*SortGap;
+            float groupWidth = ToolbarCount*SortSize+(ToolbarCount-1)*SortGap;
             if (showEquipment)
             {
                 // The last six native cells are represented in the sidebar;

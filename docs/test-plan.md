@@ -49,3 +49,10 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 
 - Set Inventory → Sort button size to 0, 50 and 100. With the sidebar enabled, the three controls remain right/bottom aligned within the last row; at 0 their outer edges span a single native cell, at 100 their size matches 0.1.24. Check the hover hint for each control.
 - With the sidebar disabled, check the same three values: the detached upper-right vertical block scales its buttons, gaps and padding, maintains the same top anchor and stays clear of the grid and chest. Confirm settings persist on restart and sorting remains functional, with both sidebar modes and different GUI scales.
+
+
+## 0.1.26 — combine stacks
+
+- On a backed-up character, prepare matching consumables/arrow stacks in first row, multiple saved quick slots, and ordinary cells. Click Combine stacks. Hotbar stacks are filled first, then saved quick slots, then earlier ordinary stacks. Verify no protected stack loses quantity, no empty protected coordinate is filled, equipped items and reserved cells are unchanged, and surviving records stay in place. Test insufficient ordinary supply, two partial protected stacks without donors, full donors, repeated press, disabled/empty saved shortcuts and disabled equipment sidebar.
+- Confirm total counts by item identity remain exact, including when a stack is depleted. Use items of different quality/world level, variants, custom data and crafter metadata; incompatible records must not merge. Test full inventory, drag/craft disabled states, chests open, save/reload and plugin removal. Only player inventory should change. Inspect BepInEx logs for "Inventory stacks consolidated" or safe "Stack consolidation skipped" warnings. If consolidation is unavailable on the game build, report the exact log line.
+- At slider values 0, 50 and 100 confirm the fourth icon has the same size as the original three, both toolbar orientations fit and remain right/top aligned, and no grid or chest overlaps. Sorting stays separate.

@@ -17,9 +17,13 @@ namespace ValheimInventory
             if(notification==null) warn("Inventory sort unavailable: unsupported native inventory Changed signature.");
         }
 
+
         internal bool CanSort(Player player,QuickSlots quickSlots)
+            => !disabled && notification!=null && CanEdit(player,quickSlots);
+
+        internal static bool CanEdit(Player player,QuickSlots quickSlots)
         {
-            if(disabled || notification==null || quickSlots==null || player==null || player.IsDead() ||
+            if(quickSlots==null || player==null || player.IsDead() ||
                 player.IsTeleporting() || player.InCutscene() || ModCore.SettingsOpen || !InventoryGui.IsVisible()) return false;
             var gui=InventoryGui.instance;
             if(gui==null) return false;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.26 — experimental
+- Add separate Lucide combine-stack button to both toolbar layouts. Keep the existing per-button size setting and right/top alignment.
+- Replenish native hotbar stacks first, then saved quick-slot stacks from ordinary cells; never drain protected slots or fill empty protected slots. Exclude equipped items and reserved equipment cells. Consolidate remaining ordinary stacks in row-major order without moving survivors.
+- Require conservative metadata compatibility, validate the entire quantity plan, verify native backing list and item coordinates, remove exhausted donors and notify native inventory once. Roll back list and counts if commit fails. No container changes or automatic merging on sort.
+- Add deterministic/randomized conservation, priority, identity, rollback, and four-button geometry regression tests.
+
 ## 0.1.25 — experimental
 - Right-align the inline sorting controls to the last ordinary-grid column, keeping their bottom alignment. Move the hover hint directly above the new control position.
 - Add a shared Sort button size slider (0–100, default 50) for both sidebar modes. At minimum the three buttons and gaps span one native cell; at maximum retain the original 0.1.24 button dimensions. Scale the icon, inter-button gaps and detached toolbar padding together.

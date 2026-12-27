@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="../../src/SlotLayout.cs" Link="SlotLayout.cs" />
     <Compile Include="../../src/InventorySortOrder.cs" Link="InventorySortOrder.cs" />
+    <Compile Include="../../src/StackConsolidation.cs" Link="StackConsolidation.cs" />
     <Compile Include="../../src/EquipmentOrder.cs" Link="EquipmentOrder.cs" />
     <Compile Include="../../src/NativeInventoryChanged.cs" Link="NativeInventoryChanged.cs" />
     <Compile Include="../../src/EquipmentDragRules.cs" Link="EquipmentDragRules.cs" />

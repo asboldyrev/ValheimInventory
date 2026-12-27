@@ -32,6 +32,7 @@ namespace ValheimInventory
         private readonly Dictionary<Graphic,bool> hiddenStats = new Dictionary<Graphic,bool>();
         private readonly Action<string> log;
         private readonly Action<InventorySortMode> sort;
+        private readonly Action merge;
         private readonly SortIcons sortIcons=new SortIcons();
         private RectTransform sortHost, sortBackground, sortHintFrame;
         private TextMeshProUGUI sortHint;
@@ -57,7 +58,7 @@ namespace ValheimInventory
         // when it is safe to restore the graphics after closing.
         internal bool VisualsVisible => panel != null && panel.gameObject.activeInHierarchy;
         internal RectTransform QuickHost => VisualsVisible && quickHost != null && quickHost.gameObject.activeInHierarchy ? quickHost : null;
-        internal EquipmentPreview(Action<string> log, Action<InventorySortMode> sort) { this.log = log; this.sort=sort; container=new ContainerPreview(log); }
+        internal EquipmentPreview(Action<string> log, Action<InventorySortMode> sort,Action merge) { this.log = log; this.sort=sort; this.merge=merge; container=new ContainerPreview(log); }
 
         internal static object Read(object obj, string name)
         {
@@ -161,9 +162,10 @@ namespace ValheimInventory
             sortHost=Ui.Node(panel,"Sort toolbar");
             sortBackground=InventoryCellSkin.OpaqueWindow(sortHost,"Detached sort frame");
             Ui.Stretch(sortBackground);
-            CreateSortButton(InventorySortMode.Name,"A-Z");
-            CreateSortButton(InventorySortMode.Weight,"kg");
-            CreateSortButton(InventorySortMode.Category,"≡");
+            CreateSortButton("Name",()=>sort(InventorySortMode.Name),"A-Z");
+            CreateSortButton("Weight",()=>sort(InventorySortMode.Weight),"kg");
+            CreateSortButton("Category",()=>sort(InventorySortMode.Category),"≡");
+            CreateSortButton("Combine stacks",merge,"+");
             sortHintFrame=InventoryCellSkin.OpaqueWindow(sortHost,"Sort tooltip");
             sortHint=Text(sortHintFrame,TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
             Ui.Stretch(sortHint.rectTransform,3,1,3,1);
@@ -178,16 +180,16 @@ namespace ValheimInventory
             }
         }
 
-        private void CreateSortButton(InventorySortMode mode,string fallback)
+        private void CreateSortButton(string name,Action action,string fallback)
         {
             Sprite icon=null;
-            try { icon=sortIcons.Get(mode); }
+            try { icon=sortIcons.Get(sortButtons.Count); }
             catch(Exception e) { log("Lucide icon unavailable: "+e.Message); }
             // The same Core button surface in either layout. Only the glyph
             // changes, and its tint is supplied by the active Core theme.
-            var button=ModCore.UI.Button(sortHost,icon!=null?"":fallback,()=>sort(mode));
+            var button=ModCore.UI.Button(sortHost,icon!=null?"":fallback,action);
             var index=sortButtons.Count;
-            button.gameObject.name="Sort "+mode;
+            button.gameObject.name=name;
             sortButtons.Add(button);
             Image glyph=null;
             if(icon!=null)
@@ -212,11 +214,12 @@ namespace ValheimInventory
             {
                 case 0: return ModCore.Translate("Sort by name","По имени","Nach Name");
                 case 1: return ModCore.Translate("Heaviest first","Сначала тяжёлые","Schwerste zuerst");
-                default: return ModCore.Translate("Sort by item type","По типу предмета","Nach Gegenstandstyp");
+                case 2: return ModCore.Translate("Sort by item type","По типу предмета","Nach Gegenstandstyp");
+                default: return ModCore.Translate("Combine stacks","Объединить стаки","Stapel zusammenführen");
             }
         }
 
-        private void LayoutSort(InventoryWindowLayout geometry,float dx,float dy,bool canSort)
+        private void LayoutSort(InventoryWindowLayout geometry,float dx,float dy,bool canSort,bool canMerge)
         {
             Put(sortHost,geometry.SortX,geometry.SortY,geometry.SortWidth,geometry.SortHeight);
             sortBackground.gameObject.SetActive(!geometry.ShowEquipment);
@@ -228,13 +231,14 @@ namespace ValheimInventory
                 float x=geometry.SortButtonX+(geometry.ShowEquipment?i*step:0);
                 float y=geometry.SortButtonY+(geometry.ShowEquipment?0:i*step);
                 Put((RectTransform)button.transform,x,y,geometry.SortSize,geometry.SortSize);
-                button.interactable=canSort;
+                bool enabled=i==InventoryWindowLayout.MergeButtonIndex?canMerge:canSort;
+                button.interactable=enabled;
                 var icon=sortGlyphs[i];
                 if(icon!=null)
                 {
                     float size=geometry.SortSize*.68f;
                     Ui.Place(icon.rectTransform,center,center,0,0,size,size);
-                    icon.color=ModCore.UI.C(canSort?Tone.Ink:Tone.Muted);
+                    icon.color=ModCore.UI.C(enabled?Tone.Ink:Tone.Muted);
                 }
                 else
                 {
@@ -242,7 +246,8 @@ namespace ValheimInventory
                     if(label!=null) FontSize(label,Mathf.Min(dy*.20f,geometry.SortSize*.36f));
                 }
             }
-            bool hint=hoveredSort>=0 && hoveredSort<sortButtons.Count && canSort;
+            bool hint=hoveredSort>=0 && hoveredSort<sortButtons.Count &&
+                (hoveredSort==InventoryWindowLayout.MergeButtonIndex?canMerge:canSort);
             sortHintFrame.gameObject.SetActive(hint);
             if(!hint) return;
             Ui.Set(sortHint,SortDescription(hoveredSort));
@@ -277,7 +282,7 @@ namespace ValheimInventory
             graphic.enabled=false;
         }
 
-        internal void Tick(Player player, QuickSlots quickSlots,bool canSort,bool showEquipment,int sortSize)
+        internal void Tick(Player player, QuickSlots quickSlots,bool canSort,bool canMerge,bool showEquipment,int sortSize)
         {
             var inv=player.GetInventory(); var gui=InventoryGui.instance;
             if (inv==null || gui==null) { Restore(); return; }
@@ -434,7 +439,7 @@ namespace ValheimInventory
                 Ui.Set(quickHeading,ModCore.Translate("Quick slots","Быстрые слоты","Schnellplätze"));
                 Put(quickHost,pad+geometry.SidebarLeft,geometry.QuickTop,geometry.SidebarWidth,geometry.QuickHeight);
             }
-            LayoutSort(geometry,dx,dy,canSort);
+            LayoutSort(geometry,dx,dy,canSort,canMerge);
             if (!containerFailed)
             {
                 try { container.Tick(gui,panel,geometry,dx,dy); }

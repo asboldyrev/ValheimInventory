@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.25";
+        public const string Version = "0.1.26";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -29,6 +29,7 @@ namespace ValheimInventory
         private PickupReservation reservation;
         private QuickSlots quickSlots;
         private InventorySorter sorter;
+        private InventoryStackMerger merger;
         private bool quickViewFailed;
         private bool ReservationBase => isActiveAndEnabled && !failed && !arrangeFailed && preview != null && arrange != null && preview.Value && arrange.Value && !ModCore.SettingsOpen;
         internal bool ReservationEnabled => ReservationBase && reserveEquipment != null && reserveEquipment.Value;
@@ -56,7 +57,8 @@ namespace ValheimInventory
             section.AddSlider(sortButtonSize, () => ModCore.Translate("Sort button size", "Размер кнопок сортировки", "Größe der Sortierschaltflächen"),
                 InventoryWindowLayout.MinSortSize, InventoryWindowLayout.MaxSortSize);
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
-            view = new EquipmentPreview(m => Logger.LogInfo(m),SortInventory);
+            merger = new InventoryStackMerger(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
+            view = new EquipmentPreview(m => Logger.LogInfo(m),SortInventory,MergeInventory);
             drag = new EquipmentDrag(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
             drag.Install();
             reservation = new PickupReservation(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
@@ -107,7 +109,7 @@ namespace ValheimInventory
                 if (ModCore.SettingsOpen || Player.m_localPlayer == null)
                     view.Restore();
                 else if (InventoryGui.IsVisible())
-                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots), preview.Value, sortButtonSize.Value);
+                    view.Tick(Player.m_localPlayer, quickViewFailed ? null : quickSlots, sorter.CanSort(Player.m_localPlayer,quickSlots), merger.CanMerge(Player.m_localPlayer,quickSlots), preview.Value, sortButtonSize.Value);
                 else if (!view.VisualsVisible)
                     view.Restore();
                 // IsVisible can turn false at the start of the game's closing
@@ -126,6 +128,12 @@ namespace ValheimInventory
         {
             if(!isActiveAndEnabled || failed || view==null || !view.Active) return;
             sorter?.Sort(Player.m_localPlayer,quickSlots,mode,preview.Value);
+        }
+
+        private void MergeInventory()
+        {
+            if(!isActiveAndEnabled || failed || view==null || !view.Active) return;
+            merger?.Merge(Player.m_localPlayer,quickSlots,preview.Value);
         }
 
         private void TickQuickSlots()

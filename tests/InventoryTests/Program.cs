@@ -1,5 +1,6 @@
 using System.Linq;
 using System;
+using System.Collections.Generic;
 using ValheimInventory;
 
 static void Check(bool condition, string message)
@@ -453,10 +454,10 @@ foreach(int countQuick in new[]{0,3,8})
     Check(on.SortX>=on.Padding+Math.Max(0,cols-6)*px && on.SortX+on.SortWidth<=on.Width-on.Padding+.001f &&
         on.SortY>=on.Padding+on.HeaderHeight+(rowCount-1)*py && on.SortY+on.SortHeight<=on.Height,
         "Inline toolbar occupies only last-row vacancy");
-    Check(on.SortButtonX>=0 && on.SortButtonX+3*on.SortSize+2*on.SortGap<=on.SortWidth+.001f,
-        "All three inline icon buttons fit");
+    Check(on.SortButtonX>=0 && on.SortButtonX+InventoryWindowLayout.ToolbarCount*on.SortSize+(InventoryWindowLayout.ToolbarCount-1)*on.SortGap<=on.SortWidth+.001f,
+        "All four inline icon buttons fit");
     Check(off.SortX>=off.Width && off.SortY==0 && off.SortButtonX+off.SortSize<=off.SortWidth &&
-        off.SortButtonY+3*off.SortSize+2*off.SortGap<=off.SortHeight+.001f && off.SortHeight<=off.Height,
+        off.SortButtonY+InventoryWindowLayout.ToolbarCount*off.SortSize+(InventoryWindowLayout.ToolbarCount-1)*off.SortGap<=off.SortHeight+.001f && off.SortHeight<=off.Height,
         "Detached vertical toolbar sits outside full grid and above chest");
     var hiddenPins=InventorySortOrder.ProtectedCells(grid,new[]{cols+1},false);
     Check(hiddenPins.Take(cols).All(x=>x) && hiddenPins[cols+1] &&
@@ -478,7 +479,7 @@ foreach(int rowCount in new[]{3,4,6,9})
     var largest=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,true,100);
     float maxSize=Math.Min(px*.72f,ch*.70f);
     Check(Math.Abs(3*smallest.SortSize+2*smallest.SortGap-cw)<tolerance,
-        "Minimum sorting group spans exactly one cell");
+        "Minimum preserves the original three-button calibration");
     Check(Math.Abs(largest.SortSize-maxSize)<tolerance && Math.Abs(largest.SortGap-px*.10f)<tolerance,
         "Maximum preserves both original button size and gap");
     float lastSize=0;
@@ -486,12 +487,12 @@ foreach(int rowCount in new[]{3,4,6,9})
     {
         var on=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,true,size);
         var off=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,false,size);
-        float groupWidth=3*on.SortSize+2*on.SortGap;
+        float groupWidth=InventoryWindowLayout.ToolbarCount*on.SortSize+(InventoryWindowLayout.ToolbarCount-1)*on.SortGap;
         Check(on.SortSize>=lastSize-tolerance && on.SortSize<=maxSize+tolerance,
             "Slider size is monotonic and clamped");
         lastSize=on.SortSize;
         Check(on.SortButtonX>=0 && Math.Abs(on.SortX+on.SortButtonX+groupWidth-(on.Padding+on.GridWidth))<tolerance,
-            "Right edge of third button matches right edge of ordinary grid");
+            "Right edge of fourth button matches right edge of ordinary grid");
         Check(Math.Abs(on.SortButtonY+on.SortSize-on.SortHeight)<tolerance,
             "Buttons retain bottom alignment");
         Check(Math.Abs(on.SortSize-off.SortSize)<tolerance && Math.Abs(on.SortGap-off.SortGap)<tolerance,
@@ -510,6 +511,120 @@ foreach(int rowCount in new[]{3,4,6,9})
     }
 }
 Console.WriteLine("Sorting button size and alignment tests passed.");
+
+// Protected destinations are filled from ordinary cells, in native hotbar
+// order first and saved quick-slot order second. They can never be donors.
+{
+    var grid=new SlotLayout(8,4);
+    var roles=StackConsolidation.Roles(grid,new[]{10,11,0,10,26,-1,99},true);
+    Check(roles[0]==StackCellRole.Hotbar && roles[10]==StackCellRole.QuickSlot &&
+        roles[11]==StackCellRole.QuickSlot && roles[26]==StackCellRole.Excluded,"Priority role precedence");
+    Check(StackConsolidation.Roles(grid,new[]{10},false)[26]==StackCellRole.Ordinary,
+        "Former equipment cell ordinary with sidebar hidden");
+    roles[15]=StackCellRole.Excluded; // actual equipped item anywhere
+    var counts=new int[grid.Capacity];
+    var kinds=new int[grid.Capacity];
+    var limits=new int[grid.Capacity];
+    foreach(var entry in new[]{(0,3,1),(1,5,1),(2,6,2),(8,8,1),(9,10,1),(10,4,1),
+        (12,7,1),(13,2,1),(14,5,1),(15,5,1),(16,7,2),(26,4,1),(27,3,1)})
+    {
+        counts[entry.Item1]=entry.Item2; kinds[entry.Item1]=entry.Item3; limits[entry.Item1]=10;
+    }
+    Check(StackConsolidation.TryPlan(counts,limits,roles,(a,b)=>kinds[a]==kinds[b],out var plan),"Valid consolidation");
+    Check(plan[0]==10 && plan[1]==10 && plan[10]==10 && plan[2]==10,"Hotbar and quick slots replenished first");
+    Check(plan[8]==0 && plan[9]==0 && plan[12]==10 && plan[13]==0 && plan[14]==4 &&
+        plan[16]==3,"Ordinary compatible stacks consolidated without moving survivors");
+    Check(plan[11]==0 && plan[15]==5 && plan[26]==4 && plan[27]==3,"Empty, equipped and reserved cells untouched");
+    Check(plan.Sum()==counts.Sum(),"Total conserved");
+    Check(StackConsolidation.TryPlan(plan,limits,roles,(a,b)=>kinds[a]==kinds[b],out var stable) &&
+        stable.SequenceEqual(plan),"Repeated consolidation is idempotent");
+    var scarce=(int[])counts.Clone();
+    Array.Clear(scarce,8,scarce.Length-8);
+    scarce[8]=8; scarce[10]=4; // only 8 units available for protected stacks
+    Check(StackConsolidation.TryPlan(scarce,limits,roles,(a,b)=>kinds[a]==kinds[b],out var partial) &&
+        partial[0]==10 && partial[1]==6 && partial[10]==4 && partial[8]==0,
+        "Scarce stock prioritizes hotbar without taking from quick slots");
+    var invalid=(int[])counts.Clone(); invalid[8]=11;
+    Check(!StackConsolidation.TryPlan(invalid,limits,roles,(a,b)=>true,out _),"Reject overfull snapshot");
+    Check(StackConsolidation.TryPlan(counts,limits,roles,(a,b)=>false,out var incompatible) &&
+        incompatible.SequenceEqual(counts),"Incompatible stacks never change");
+}
+{
+    var random=new Random(2612);
+    for(int trial=0;trial<800;trial++)
+    {
+        var grid=new SlotLayout(8,6);
+        var roles=StackConsolidation.Roles(grid,new[]{10,16,24,31},trial%2==0);
+        roles[19]=StackCellRole.Excluded;
+        var kinds=Enumerable.Range(0,grid.Capacity).Select(_=>random.Next(5)).ToArray();
+        var limits=kinds.Select(k=>k==0?1:10+k*5).ToArray();
+        var counts=limits.Select(n=>random.Next(n+1)).ToArray();
+        Check(StackConsolidation.TryPlan(counts,limits,roles,(a,b)=>kinds[a]==kinds[b],out var plan),
+            "Randomized plan valid");
+        for(int k=0;k<5;k++)
+            Check(counts.Where((_,i)=>kinds[i]==k).Sum()==plan.Where((_,i)=>kinds[i]==k).Sum(),"Each identity conserved");
+        for(int i=0;i<plan.Length;i++)
+        {
+            Check(plan[i]>=0 && plan[i]<=limits[i] && (counts[i]!=0 || plan[i]==0),"No overfill or new stacks");
+            if(roles[i]==StackCellRole.Excluded) Check(plan[i]==counts[i],"Excluded records unchanged");
+            if(roles[i]==StackCellRole.Hotbar || roles[i]==StackCellRole.QuickSlot)
+            {
+                Check(plan[i]>=counts[i],"Never drain protected cells");
+                if(plan[i]>0 && plan[i]<limits[i])
+                    Check(!Enumerable.Range(0,plan.Length).Any(j=>roles[j]==StackCellRole.Ordinary &&
+                        plan[j]>0 && kinds[j]==kinds[i]),"No ordinary supply remains for partial protected stack");
+            }
+        }
+        Check(StackConsolidation.TryPlan(plan,limits,roles,(a,b)=>kinds[a]==kinds[b],out var repeat) &&
+            plan.SequenceEqual(repeat),"Randomized plan stable");
+    }
+}
+Console.WriteLine("Stack consolidation priority and conservation tests passed.");
+
+{
+    var identity=StackIdentity.Resolve(typeof(MergeMock));
+    Check(identity!=null && StackIdentity.Resolve(typeof(MockItem))==null,"Resolve only known identity shape");
+    var shared=new object();
+    var prefab=new object();
+    var first=new MergeMock {m_shared=shared,m_dropPrefab=prefab,m_stack=3,m_gridPos=0};
+    var second=new MergeMock {m_shared=shared,m_dropPrefab=prefab,m_stack=8,m_gridPos=8};
+    first.m_customData["a"]="1"; first.m_customData["b"]="2";
+    second.m_customData["b"]="2"; second.m_customData["a"]="1";
+    Check(identity.Compatible(first,second),"Different quantities, positions and dictionary order allowed");
+    second.m_quality=2; Check(!identity.Compatible(first,second),"Different quality blocked"); second.m_quality=1;
+    second.m_worldLevel=1; Check(!identity.Compatible(first,second),"Different world level blocked"); second.m_worldLevel=0;
+    second.m_variant=1; Check(!identity.Compatible(first,second),"Different variants blocked"); second.m_variant=0;
+    second.m_durability=50; Check(!identity.Compatible(first,second),"Different durability blocked"); second.m_durability=100;
+    second.m_customData["a"]="3"; Check(!identity.Compatible(first,second),"Different custom data blocked"); second.m_customData["a"]="1";
+    second.m_crafterName="other"; Check(!identity.Compatible(first,second),"Different crafter blocked"); second.m_crafterName="";
+    second.m_unknown=new object(); Check(!identity.Compatible(first,second),"Unknown reference mismatch blocked"); second.m_unknown=null;
+    second.m_dropPrefab=new object(); Check(!identity.Compatible(first,second),"Different prefab blocked"); second.m_dropPrefab=prefab;
+    Check(identity.Compatible(first,second),"Equivalent metadata after reset");
+
+    var third=new MergeMock{m_stack=4,m_gridPos=9};
+    var live=new List<MergeMock>{first,second,third};
+    var snapshot=live.ToArray(); var before=new[]{3,8,4}; var after=new[]{10,0,5};
+    int notifications=0;
+    try
+    {
+        StackMergeTransaction.TryApply(live,snapshot,before,after,i=>i.m_stack,(i,n)=>i.m_stack=n,()=>
+        { notifications++; throw new InvalidOperationException("test notification failure"); });
+        throw new Exception("Expected rollback");
+    }
+    catch(InvalidOperationException) {}
+    Check(live.SequenceEqual(snapshot) && live.Select(i=>i.m_stack).SequenceEqual(before),"Notification failure restores records and quantities");
+    Check(notifications==1,"Exactly one notification attempt");
+    Check(!StackMergeTransaction.TryApply(live,snapshot,before,new[]{10,0,6},i=>i.m_stack,(i,n)=>i.m_stack=n,()=>notifications++),
+        "Reject quantity-changing transaction");
+    Check(StackMergeTransaction.TryApply(live,snapshot,before,after,i=>i.m_stack,(i,n)=>i.m_stack=n,()=>notifications++),
+        "Successful commit");
+    Check(live.Count==2 && ReferenceEquals(live[0],first) && ReferenceEquals(live[1],third) &&
+        first.m_stack==10 && third.m_stack==5 && first.m_gridPos==0 && third.m_gridPos==9 && notifications==2,
+        "Only depleted donor removed, surviving references and positions preserved");
+    Check(!StackMergeTransaction.TryApply(live,snapshot,before,after,i=>i.m_stack,(i,n)=>i.m_stack=n,()=>notifications++),
+        "Reject stale snapshot");
+}
+Console.WriteLine("Stack identity and transactional rollback tests passed.");
 
 sealed class MockGrid { }
 sealed class MockItem { }
@@ -544,4 +659,14 @@ sealed class LegacyChanged
 sealed class UnknownChanged
 {
     private void Changed(bool first, bool second) { }
+}
+
+
+sealed class MergeMock
+{
+    public object m_shared,m_dropPrefab,m_unknown;
+    public int m_stack,m_gridPos,m_quality=1,m_worldLevel,m_variant;
+    public float m_durability=100;
+    public string m_crafterName="";
+    public Dictionary<string,string> m_customData=new Dictionary<string,string>();
 }

@@ -11,12 +11,11 @@ namespace ValheimInventory
     internal sealed class SortIcons : IDisposable
     {
         private const int Size=48;
-        private readonly Sprite[] sprites=new Sprite[3];
-        private readonly Texture2D[] textures=new Texture2D[3];
-        internal Sprite Get(InventorySortMode mode)
+        private readonly Sprite[] sprites=new Sprite[InventoryWindowLayout.ToolbarCount];
+        private readonly Texture2D[] textures=new Texture2D[InventoryWindowLayout.ToolbarCount];
+        internal Sprite Get(int index)
         {
-            int index=(int)mode;
-            if(index<0 || index>=sprites.Length) throw new ArgumentOutOfRangeException(nameof(mode));
+            if(index<0 || index>=sprites.Length) throw new ArgumentOutOfRangeException(nameof(index));
             if(sprites[index]!=null) return sprites[index];
             var alpha=Convert.FromBase64String(Masks[index]);
             if(alpha.Length!=Size*Size) throw new InvalidOperationException("Invalid Lucide alpha mask");
@@ -25,7 +24,7 @@ namespace ValheimInventory
             var texture=new Texture2D(Size,Size,TextureFormat.RGBA32,false);
             try
             {
-                texture.name="Lucide "+mode;
+                texture.name="Lucide "+index;
                 texture.filterMode=FilterMode.Bilinear;
                 texture.wrapMode=TextureWrapMode.Clamp;
                 texture.SetPixels32(pixels);
@@ -129,6 +128,33 @@ namespace ValheimInventory
             "////////////////////////////////5UwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
             "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
             "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            // combine
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATOXlUwAAAAAAAAAAAAAAHabl/////////////+WlHAAAAAAAAAAAAAAAAAAAAAAA5P//+1cAAAAAAAAAAAAc7f//" +
+            "////////////////7BwAAAAAAAAAAAAAAAAAAAAA5P////tXAAAAAAAAAACn/////////////////////6UAAAAAAAAAAAAAAAAAAAAAU/v////7VwAAAAAA" +
+            "AADm/////////////////////+QAAAAAAAAAAAAAAAAAAAAAAFX7/////FsAAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAAAAAAAAAAAABV+///" +
+            "//xbAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAAAWXG8///////////////hQAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAbvf//////" +
+            "/////////////AAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAfP/////////////////////AAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAG7/" +
+            "////////////////////hQAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAMj///+yGQAAAABU+/////xcAAAAAAD/////AAAAAAAAAAAAAP////8AAAAA" +
+            "AAAAAPL///8XAAAAAFT7/////FwAAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAP////8AAAAAU/v////7VwAAAAAAAAD/////AAAAAAAAAAAAAP//" +
+            "//8AAAAAAAAAAP////8AAAAA5P////tXAAAAAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAP////8AAAAA5P//+1cAAAAAAAAAAADm////////////" +
+            "/////////+cAAAAAAAAAAP////8AAAAATOXlUwAAAAAAAAAAAACo/////////////////////6YAAAAAAAAAAOT//+QAAAAAAAAAAAAAAAAAAAAAAAAd7f//" +
+            "////////////////7RwAAAAAAAAAAEzl5UwAAAAAAAAAAAAAAAAAAAAAAAAAHajm/////////////+anHQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAdpuX/////" +
+            "////////5aUcAAAAAABM5eWlGwAAAAAATOXlpRsAAAAAAAAAAAAAABzt///////////////////sHAAAAADk////7BsAAAAA5P///+wbAAAAAAAAAAAAAKf/" +
+            "////////////////////pQAAAADk/////6QAAAAA5P////+kAAAAAAAAAAAAAOb/////////////////////5AAAAABM5f///+UAAAAATOX////lAAAAAAAA" +
+            "AAAAAP////8AAAAAAAAAAAAA/////wAAAAAAAP////8AAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAA/////wAAAAAAAP////8AAAAAAAD/////" +
+            "AAAAAAAAAAAAAP////8AAAAAAAAAAAAA/////wAAAAAAAP////8AAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAA/////wAAAAAAAP////8AAAAA" +
+            "AAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAA/////wAAAAAAAP////8AAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAA/////wAAAAAAAP//" +
+            "//8AAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAA/////wAAAAAAAP////8AAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAA/////wAA" +
+            "AAAAAP////8AAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAA/////wAAAAAAAP////8AAAAAAAD/////AAAAAAAAAAAAAP////8AAAAAAAAAAAAA" +
+            "/////wAAAAAAAP////8AAAAAAAD/////AAAAAAAAAAAAAOb/////////////////////5wAAAABM5f///+UAAAAATOX////lAAAAAAAAAAAAAKj/////////" +
+            "////////////pgAAAADk/////6YAAAAA5P////+mAAAAAAAAAAAAAB3t///////////////////tHAAAAADk////7BwAAAAA5P///+wcAAAAAAAAAAAAAAAd" +
+            "qOb/////////////5qcdAAAAAABM5eanHAAAAAAATOXmpxwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
             "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
             "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         };
