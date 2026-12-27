@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.33 — experimental
+- Remove the separate vanilla repair-button backing plate and use Core button state colors for all repair states; retain the native hammer, repair availability glow, tooltip and action.
+- Keep grid content at least viewport-height and align short grids at the top; preserve long-grid scroll position and restore ordinary list geometry.
+- Add regression tests for short/long grids, nested padding and UI scale.
+
 ## 0.1.32 — experimental
 - First crafting UI iteration: shared dark Core window for inventory and station crafting, native controls retained; independently toggle theming and List/Grid recipe presentation.
 - Preserve native recipe order, selected details, crafting/upgrade requirements, repair, variant controls and scroll interaction. Grid geometry is reversible; no recipe/item mutation.

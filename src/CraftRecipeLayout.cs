@@ -19,6 +19,28 @@ namespace ValheimInventory
             Rows=(count+Columns-1)/Columns;
             Height=Rows==0?0:Rows*Cell+(Rows-1)*Gap;
         }
+        internal ScrollGeometry ScrollArea(float viewportHeight,float nativeListHeight,float nativeContentHeight,float listScale)
+        {
+            if(viewportHeight<=0 || listScale<=0 || float.IsNaN(viewportHeight) || float.IsInfinity(viewportHeight) ||
+                float.IsNaN(listScale) || float.IsInfinity(listScale))throw new ArgumentOutOfRangeException();
+            // The four units are the two-unit margins above/below the cards.
+            // Preserve the difference between the native list and its outer
+            // scroll content, after converting the list height to content units.
+            float padding=nativeContentHeight-nativeListHeight*listScale;
+            float needed=Height+4;
+            float natural=padding+needed*listScale;
+            bool fits=natural<=viewportHeight;
+            float listHeight=Math.Max(needed,(viewportHeight-padding)/listScale);
+            float contentHeight=Math.Max(viewportHeight,padding+listHeight*listScale);
+            return new ScrollGeometry(listHeight,contentHeight,fits);
+        }
+        internal readonly struct ScrollGeometry
+        {
+            internal readonly float ListHeight, ContentHeight;
+            internal readonly bool Fits;
+            internal ScrollGeometry(float listHeight,float contentHeight,bool fits)
+            {ListHeight=listHeight;ContentHeight=contentHeight;Fits=fits;}
+        }
         internal float X(int index)=>(index%Columns)*(Cell+Gap);
         internal float Y(int index)=>(index/Columns)*(Cell+Gap);
     }

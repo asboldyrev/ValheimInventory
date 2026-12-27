@@ -922,6 +922,23 @@ foreach(var count in new[]{0,1,2,3,7,40,181})
 }
 Check(new CraftRecipeLayout(0,160).Height==0,"Empty recipe grid");
 Check(new CraftRecipeLayout(7,150).Columns==3,"Three recipe columns");
+foreach(int count in new[]{0,1,5,17,23,100})
+{
+    var grid=new CraftRecipeLayout(count,150);
+    foreach(float scale in new[]{.75f,1f,1.5f})
+    foreach(float padding in new[]{0f,8f,20f})
+    {
+        const float viewport=400,nativeList=500;
+        var area=grid.ScrollArea(viewport,nativeList,nativeList*scale+padding,scale);
+        float required=(grid.Height+4)*scale+padding;
+        Check(area.ContentHeight>=viewport,"Recipe grid content must fill the viewport even when short");
+        Check(area.ListHeight>=grid.Height+4,"Recipe grid content contains all rows and margins");
+        Check(area.Fits==(required<=viewport),"Recipe grid fit follows scaled content height");
+        Check(Math.Abs(area.ContentHeight-Math.Max(viewport,required))<.01f,"No unnecessary scrollbar or clipping");
+        Check(Math.Abs(area.ContentHeight-(area.ListHeight*scale+padding))<.01f,"Nested scroll padding is preserved");
+        if(area.Fits)Check(Math.Abs(area.ContentHeight-viewport)<.01f,"Short recipe grid is exactly viewport-sized for top alignment");
+    }
+}
 Console.WriteLine("Crafting recipe grid layout tests passed.");
 
 sealed class MockGrid { }

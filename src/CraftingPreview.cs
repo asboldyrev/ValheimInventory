@@ -111,26 +111,50 @@ namespace ValheimInventory
                     chromeUndo.Add(Hide(graphic));
             }
         }
-        private void SkinButton(Button button,bool textButton)
+        private bool SkinButton(Button button,bool textButton,bool forceColorTint=false)
         {
-            if(button==null || !(button.targetGraphic is Image bg)) return;
+            if(button==null || !(button.targetGraphic is Image bg)) return false;
             // Do not turn standalone repair/character icons into solid squares.
-            if(!textButton && button.GetComponentsInChildren<Image>(true).Length<2)return;
+            if(!textButton && button.GetComponentsInChildren<Image>(true).Length<2)return false;
             if(bg.transform!=button.transform && bg.name.IndexOf("bkg",StringComparison.OrdinalIgnoreCase)<0 &&
-                bg.name.IndexOf("background",StringComparison.OrdinalIgnoreCase)<0) return;
+                bg.name.IndexOf("background",StringComparison.OrdinalIgnoreCase)<0) return false;
             chromeUndo.Add(Paint(bg,Surface.Button));
             var transition=button.transition;var colors=button.colors;
             var c=colors;c.normalColor=Color.white;c.highlightedColor=ModCore.UI.C(Tone.Hover);
             c.pressedColor=ModCore.UI.C(Tone.Pressed);c.selectedColor=Color.white;
             c.disabledColor=new Color(.65f,.65f,.65f,1);
             // Tabs may use their own sprite/animation to show the active tab.
-            if(transition!=Selectable.Transition.Animation && transition!=Selectable.Transition.SpriteSwap)
+            if(forceColorTint || (transition!=Selectable.Transition.Animation && transition!=Selectable.Transition.SpriteSwap))
             {
                 button.transition=Selectable.Transition.ColorTint;button.colors=c;
                 chromeUndo.Add(()=>{if(button!=null){button.transition=transition;button.colors=colors;}});
             }
             foreach(var label in button.GetComponentsInChildren<TMP_Text>(true))
                 chromeUndo.Add(PaintText(label,TextRole.Body,true,true));
+            return true;
+        }
+        private void SkinRepairButton()
+        {
+            var value=Read(gui,"m_repairButton");
+            var button=value as Button??EquipmentPreview.TransformOf(value)?.GetComponent<Button>();
+            // The repair button uses the same Core state colors in every state,
+            // rather than swapping back to a native normal/disabled sprite.
+            if(!SkinButton(button,false,true))return;
+            // RepairSimple is the separate, oversized native backing plate.
+            // Suppress only the decorative plate, never the button, icon, glow,
+            // tooltip, navigation, or repair interaction.
+            var backings=new HashSet<RectTransform>{
+                Child(root,"RepairSimple"),Rect(Read(gui,"m_repairPanel"))
+            };
+            foreach(var backing in backings)
+            {
+                if(backing==null || backing==root || !backing.IsChildOf(root) ||
+                    backing==button.transform || backing.IsChildOf(button.transform) ||
+                    button.transform.IsChildOf(backing) ||
+                    backing.GetComponentInChildren<Selectable>(true)!=null)continue;
+                foreach(var graphic in backing.GetComponentsInChildren<Graphic>(true))
+                    chromeUndo.Add(Hide(graphic));
+            }
         }
         private void SkinButtonField(string field,bool textButton)
         {
@@ -178,7 +202,7 @@ namespace ValheimInventory
             if(description!=null)chromeUndo.Add(PaintText(description,TextRole.Body,false,false));
             SkinButtonField("m_craftButton",true);
             SkinButtonField("m_variantButton",true);
-            SkinButtonField("m_repairButton",false);
+            SkinRepairButton();
             // Leave native tab selection and repair glow intact.
             var tabs=Child(root,"TabsButtons");
             if(tabs!=null)
@@ -347,18 +371,30 @@ namespace ValheimInventory
             var layout=new CraftRecipeLayout(rows.Count,width);
             oldListHeight=list.rect.height;scrollContent=scroll.content;
             oldContentHeight=scrollContent.rect.height;
-            // Record the geometry before native scrolling; resizing list and
-            // ancestor content by the same delta preserves non-list padding.
-            float h=Mathf.Max(0,layout.Height+4);
-            appliedListHeight=h;
-            appliedContentHeight=scrollContent==list?h:Mathf.Max(0,oldContentHeight+h-oldListHeight);
+            // ScrollRect centers content shorter than its viewport when the
+            // native content pivot is centered. Retain at least a viewport's
+            // worth of height, even for one recipe, without adding fake rows.
+            // Compute in scroll-content units (the list may be nested/scaled).
+            var viewport=scroll.viewport??scroll.transform as RectTransform;
+            if(viewport==null || scrollContent==null)return;
+            var corners=new Vector3[4];viewport.GetWorldCorners(corners);
+            float viewHeight=Mathf.Abs(scrollContent.InverseTransformPoint(corners[1]).y-
+                scrollContent.InverseTransformPoint(corners[0]).y);
+            float listScale=Mathf.Abs(scrollContent.InverseTransformVector(list.TransformVector(Vector3.up)).y);
+            if(viewHeight<=0 || listScale<=0 || float.IsNaN(viewHeight) || float.IsInfinity(viewHeight) ||
+                float.IsNaN(listScale) || float.IsInfinity(listScale))return;
+            var area=layout.ScrollArea(viewHeight,oldListHeight,oldContentHeight,listScale);
+            appliedListHeight=area.ListHeight;
+            appliedContentHeight=area.ContentHeight;
             gridApplied=true;
             if(scrollContent!=list)Height(scrollContent,appliedContentHeight);
-            Height(list,h);
+            Height(list,appliedListHeight);
             for(int i=0;i<rows.Count;i++)rows[i].Grid(2+layout.X(i),2+layout.Y(i),layout.Cell);
             scroll.StopMovement();
             Canvas.ForceUpdateCanvases();
-            scroll.verticalNormalizedPosition=Mathf.Clamp01(normalized);
+            // Short grids always start at the top. Overflowing grids retain
+            // their native scroll position when rebuilt or resized.
+            scroll.verticalNormalizedPosition=area.Fits?1:Mathf.Clamp01(normalized);
         }
         internal void Restore()
         {
