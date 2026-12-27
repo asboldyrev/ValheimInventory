@@ -62,3 +62,8 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 
 - Reproduce the reported wood scenario: first-row slot 8 = 25, saved quick-slot cell (8,2) = 13, ordinary cell = 12. Combine: 37, 13, empty. Put 25 from a different chest stack in the ordinary cell. Combine: 50, 25, empty. Put its remaining 25 in any ordinary cell. Combine: 50, 50, empty. Also test starting with 37, 13 and two ordinary stacks of 25: a single click must fill both protected stacks to 50. Check weight and total amount stay constant on each click and the quick binding is unchanged.
 - Try two independently gathered resources, two separate chest stacks, and consumables. Reject different quality/world level, meaningful durability, variant, crafter metadata or custom data. If a pair still fails, capture BepInEx lines containing `Stack consolidation`; same-name mismatch logs identify the blocked field (without its values).
+
+
+## 0.1.28 — toolbar action separator
+
+- With equipment sidebar enabled and disabled, test Sort button size 0, 50 and 100 plus intermediate settings. The three sorting buttons retain their former pitch and size; only the gap before Combine stacks is larger. A thin noninteractive vertical/horizontal divider is centered in that gap and scales with the buttons. The inline toolbar remains bottom/right aligned and the detached frame stays upper-right with correctly centered hover hints. Check narrow/wide inventories, purchased rows and UI scaling; no overlap with slots, frame, chest, hint or neighboring controls. Sort and combine still behave as in 0.1.27 and the separator cannot intercept hover or click.

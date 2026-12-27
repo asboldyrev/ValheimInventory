@@ -16,6 +16,7 @@ namespace ValheimInventory
         internal readonly int QuickRows, RegularCapacity;
         internal readonly bool ShowEquipment;
         internal readonly float SortX, SortY, SortWidth, SortHeight, SortSize, SortGap, SortButtonX, SortButtonY;
+        internal readonly float SortGroupGap, SortToolbarLength, SortDividerOffset, SortDividerThickness, SortDividerLength;
         internal InventoryWindowLayout(int columns, int rows, float dx, float dy, float cellWidth,
             float cellHeight, int quickCount, bool showEquipment = true, int sortSize = DefaultSortSize)
         {
@@ -59,7 +60,14 @@ namespace ValheimInventory
             float scale = minScale+(1f-minScale)*amount;
             SortSize = maxSize*scale;
             SortGap = maxGap*scale;
-            float groupWidth = ToolbarCount*SortSize+(ToolbarCount-1)*SortGap;
+            // The first three buttons are sorting modes; the fourth changes
+            // stack quantities. Introduce a proportionally wider group gap,
+            // without altering the established button size or sorting pitch.
+            SortGroupGap = SortGap*2.4f;
+            SortDividerThickness = SortGap*.18f;
+            SortDividerLength = SortSize*.70f;
+            SortDividerOffset = SortButtonOffset(MergeButtonIndex-1)+SortSize+(SortGroupGap-SortDividerThickness)*.5f;
+            SortToolbarLength = SortButtonOffset(ToolbarCount-1)+SortSize;
             if (showEquipment)
             {
                 // The last six native cells are represented in the sidebar;
@@ -69,7 +77,7 @@ namespace ValheimInventory
                 SortY = Padding+HeaderHeight+(rows-1)*dy;
                 SortWidth = GridWidth-blankStart*dx;
                 SortHeight = cellHeight;
-                SortButtonX = SortWidth-groupWidth;
+                SortButtonX = SortWidth-SortToolbarLength;
                 SortButtonY = SortHeight-SortSize;
             }
             else
@@ -80,10 +88,14 @@ namespace ValheimInventory
                 SortX = Width+maxGap;
                 SortY = 0;
                 SortWidth = SortSize+2*framePadding;
-                SortHeight = groupWidth+2*framePadding;
+                SortHeight = SortToolbarLength+2*framePadding;
                 SortButtonX = SortButtonY = framePadding;
             }
         }
+
+        // Shared by inline and detached toolbar and its hover hints.
+        internal float SortButtonOffset(int index)
+            => index*(SortSize+SortGap)+(index>=MergeButtonIndex?SortGroupGap-SortGap:0f);
 
         internal static float WeightFraction(float current, float maximum)
             => maximum > 0f && !float.IsNaN(current) && !float.IsNaN(maximum)

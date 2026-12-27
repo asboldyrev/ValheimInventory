@@ -24,7 +24,7 @@ jobs:
       - run: python3 package_mod.py
       - uses: actions/upload-artifact@v4
         with:
-          name: ValheimInventory-0.1.27
+          name: ValheimInventory-0.1.28
           path: |
             src/bin/Release/net462/ValheimInventory.dll
             README.md
@@ -33,6 +33,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: ValheimInventory-0.1.27-Thunderstore
+          name: ValheimInventory-0.1.28-Thunderstore
           path: dist/*.zip
           if-no-files-found: error

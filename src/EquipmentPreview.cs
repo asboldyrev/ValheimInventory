@@ -35,6 +35,7 @@ namespace ValheimInventory
         private readonly Action merge;
         private readonly SortIcons sortIcons=new SortIcons();
         private RectTransform sortHost, sortBackground, sortHintFrame;
+        private Image sortDivider;
         private TextMeshProUGUI sortHint;
         private int hoveredSort=-1;
         private readonly List<Button> sortButtons=new List<Button>();
@@ -165,6 +166,8 @@ namespace ValheimInventory
             CreateSortButton("Name",()=>sort(InventorySortMode.Name),"A-Z");
             CreateSortButton("Weight",()=>sort(InventorySortMode.Weight),"kg");
             CreateSortButton("Category",()=>sort(InventorySortMode.Category),"≡");
+            sortDivider=Ui.Node(sortHost,"Inventory action divider").gameObject.AddComponent<Image>();
+            sortDivider.raycastTarget=false;
             CreateSortButton("Combine stacks",merge,"+");
             sortHintFrame=InventoryCellSkin.OpaqueWindow(sortHost,"Sort tooltip");
             sortHint=Text(sortHintFrame,TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
@@ -223,13 +226,24 @@ namespace ValheimInventory
         {
             Put(sortHost,geometry.SortX,geometry.SortY,geometry.SortWidth,geometry.SortHeight);
             sortBackground.gameObject.SetActive(!geometry.ShowEquipment);
+            // Draw the same subtle Core-themed line between functional groups
+            // in either orientation, without intercepting drag, hover or clicks.
+            var dividerColor=ModCore.UI.C(Tone.Border);
+            sortDivider.color=dividerColor;
+            float dividerCross=(geometry.SortSize-geometry.SortDividerLength)*.5f;
+            if(geometry.ShowEquipment)
+                Put(sortDivider.rectTransform,geometry.SortButtonX+geometry.SortDividerOffset,
+                    geometry.SortButtonY+dividerCross,geometry.SortDividerThickness,geometry.SortDividerLength);
+            else
+                Put(sortDivider.rectTransform,geometry.SortButtonX+dividerCross,
+                    geometry.SortButtonY+geometry.SortDividerOffset,geometry.SortDividerLength,geometry.SortDividerThickness);
             var center=new Vector2(.5f,.5f);
             for(int i=0;i<sortButtons.Count;i++)
             {
                 var button=sortButtons[i];
-                float step=geometry.SortSize+geometry.SortGap;
-                float x=geometry.SortButtonX+(geometry.ShowEquipment?i*step:0);
-                float y=geometry.SortButtonY+(geometry.ShowEquipment?0:i*step);
+                float offset=geometry.SortButtonOffset(i);
+                float x=geometry.SortButtonX+(geometry.ShowEquipment?offset:0);
+                float y=geometry.SortButtonY+(geometry.ShowEquipment?0:offset);
                 Put((RectTransform)button.transform,x,y,geometry.SortSize,geometry.SortSize);
                 bool enabled=i==InventoryWindowLayout.MergeButtonIndex?canMerge:canSort;
                 button.interactable=enabled;
@@ -260,7 +274,7 @@ namespace ValheimInventory
             }
             else
             {
-                float y=geometry.SortButtonY+hoveredSort*(geometry.SortSize+geometry.SortGap);
+                float y=geometry.SortButtonY+geometry.SortButtonOffset(hoveredSort);
                 Put(sortHintFrame,geometry.SortWidth+dx*.06f,y+(geometry.SortSize-dy*.36f)*.5f,
                     dx*2.9f,dy*.36f);
             }
@@ -476,7 +490,7 @@ namespace ValheimInventory
             DestroyNode(panel);
             panel=null; quickHost=null; first=null; activeGrid=null; cells.Clear();
             sortButtons.Clear(); sortGlyphs.Clear(); hoveredSort=-1;
-            sortHost=null; sortBackground=null; sortHintFrame=null; sortHint=null;
+            sortHost=null; sortBackground=null; sortHintFrame=null; sortHint=null; sortDivider=null;
         }
     }
 }

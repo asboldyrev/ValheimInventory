@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.28 — experimental
+- Visually separate the three sorting modes from the combine-stacks action with a subtle Core-colored rule and wider scaled gap. Keep them within the same toolbar, with vertical rule inline and horizontal rule when detached.
+- Preserve the original button size slider, sorting pitch, bottom/right alignment, detached frame top anchor, tooltips and inventory/container dimensions. Extend geometry tests across every slider value and several UI scales and grid sizes.
+- No changes to sorting, merging, inventory data or Core dependency.
+
 ## 0.1.27 — experimental
 - Fix combine stacks rejecting independent records of the same resource because of runtime reference equality or transient fields. Match stable shared item/prefab names, quality, world level, variant, crafter and custom data, and durability only when used.
 - Keep hotbar → bound quick slots → ordinary cells priority and transactional commit unchanged. Log the reason when same-name stacks are incompatible and when a manual click has no eligible transfers.

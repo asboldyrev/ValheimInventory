@@ -454,10 +454,10 @@ foreach(int countQuick in new[]{0,3,8})
     Check(on.SortX>=on.Padding+Math.Max(0,cols-6)*px && on.SortX+on.SortWidth<=on.Width-on.Padding+.001f &&
         on.SortY>=on.Padding+on.HeaderHeight+(rowCount-1)*py && on.SortY+on.SortHeight<=on.Height,
         "Inline toolbar occupies only last-row vacancy");
-    Check(on.SortButtonX>=0 && on.SortButtonX+InventoryWindowLayout.ToolbarCount*on.SortSize+(InventoryWindowLayout.ToolbarCount-1)*on.SortGap<=on.SortWidth+.001f,
+    Check(on.SortButtonX>=0 && on.SortButtonX+on.SortToolbarLength<=on.SortWidth+.001f,
         "All four inline icon buttons fit");
     Check(off.SortX>=off.Width && off.SortY==0 && off.SortButtonX+off.SortSize<=off.SortWidth &&
-        off.SortButtonY+InventoryWindowLayout.ToolbarCount*off.SortSize+(InventoryWindowLayout.ToolbarCount-1)*off.SortGap<=off.SortHeight+.001f && off.SortHeight<=off.Height,
+        off.SortButtonY+off.SortToolbarLength<=off.SortHeight+.001f && off.SortHeight<=off.Height,
         "Detached vertical toolbar sits outside full grid and above chest");
     var hiddenPins=InventorySortOrder.ProtectedCells(grid,new[]{cols+1},false);
     Check(hiddenPins.Take(cols).All(x=>x) && hiddenPins[cols+1] &&
@@ -483,11 +483,34 @@ foreach(int rowCount in new[]{3,4,6,9})
     Check(Math.Abs(largest.SortSize-maxSize)<tolerance && Math.Abs(largest.SortGap-px*.10f)<tolerance,
         "Maximum preserves both original button size and gap");
     float lastSize=0;
-    foreach(int size in new[]{-10,0,25,50,75,100,110})
+    foreach(int size in Enumerable.Range(-1,103))
     {
         var on=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,true,size);
         var off=new InventoryWindowLayout(cols,rowCount,px,py,cw,ch,8,false,size);
-        float groupWidth=InventoryWindowLayout.ToolbarCount*on.SortSize+(InventoryWindowLayout.ToolbarCount-1)*on.SortGap;
+        float groupWidth=on.SortToolbarLength;
+        float sortEnd=on.SortButtonOffset(2)+on.SortSize;
+        float mergeStart=on.SortButtonOffset(InventoryWindowLayout.MergeButtonIndex);
+        Check(Math.Abs(on.SortButtonOffset(0))<tolerance &&
+            Math.Abs(on.SortButtonOffset(1)-(on.SortSize+on.SortGap))<tolerance &&
+            Math.Abs(on.SortButtonOffset(2)-2*(on.SortSize+on.SortGap))<tolerance,
+            "The three sorting buttons retain the original pitch");
+        Check(Math.Abs(mergeStart-sortEnd-on.SortGroupGap)<tolerance &&
+            on.SortGroupGap>on.SortGap && Math.Abs(groupWidth-mergeStart-on.SortSize)<tolerance,
+            "Only the combine action has a larger preceding gap");
+        Check(on.SortDividerThickness>0 && on.SortDividerLength>0 && on.SortDividerLength<on.SortSize &&
+            on.SortDividerOffset>sortEnd && on.SortDividerOffset+on.SortDividerThickness<mergeStart &&
+            Math.Abs(on.SortDividerOffset+on.SortDividerThickness*.5f-(sortEnd+mergeStart)*.5f)<tolerance,
+            "Divider is centered between groups and never touches either button");
+        Check(Math.Abs(on.SortGroupGap/on.SortGap-2.4f)<tolerance &&
+            Math.Abs(on.SortDividerThickness/on.SortGap-.18f)<tolerance &&
+            Math.Abs(on.SortDividerLength/on.SortSize-.70f)<tolerance,
+            "Group gap and divider scale with the toolbar");
+        Check(Math.Abs(off.SortToolbarLength-groupWidth)<tolerance &&
+            Math.Abs(off.SortButtonOffset(3)-mergeStart)<tolerance &&
+            Math.Abs(off.SortDividerOffset-on.SortDividerOffset)<tolerance &&
+            Math.Abs(off.SortDividerLength-on.SortDividerLength)<tolerance &&
+            Math.Abs(off.SortDividerThickness-on.SortDividerThickness)<tolerance,
+            "Detached orientation uses precisely the same groups and divider");
         Check(on.SortSize>=lastSize-tolerance && on.SortSize<=maxSize+tolerance,
             "Slider size is monotonic and clamped");
         lastSize=on.SortSize;
@@ -510,7 +533,7 @@ foreach(int rowCount in new[]{3,4,6,9})
             "Default slider is midpoint");
     }
 }
-Console.WriteLine("Sorting button size and alignment tests passed.");
+Console.WriteLine("Sorting button size, alignment and action-group separator tests passed.");
 
 // Protected destinations are filled from ordinary cells, in native hotbar
 // order first and saved quick-slot order second. They can never be donors.
