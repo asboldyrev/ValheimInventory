@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.31 — experimental
+- Add independent container-only sorting (name, weight, item type) and combine stacks to a vertical detached toolbar outside the container's upper-right corner. Share native Core button style, Lucide icons, hover hints, action divider and size setting with the player toolbar.
+- All container cells participate, including the first row and single-slot gifts. No player equipment, locks or quick-slot reservations apply. Separate sorting and merging preserve quantities, positions of remaining stacks and meaningful identity, including cheat-state compatibility.
+- Require the open container's native write ownership, in-use state, valid network view, current saved contents and native save callback before mutation; notify once using the vanilla inventory API. Never claim ownership or add RPCs. Skip tombstones and stale or unsupported containers. Keep native scroll and action buttons unchanged.
+- Add container layout, ownership/snapshot, small-grid, permutation and consolidation regression tests. Local and multiplayer game checks required.
+
 ## 0.1.30 — experimental
 - Guard recognized positional add/move calls in ordinary-container Take All, including the granted network response. Skip only empty reserved targets so the native bulk transfer can retry ordinary placement; keep existing stack additions, manual drops and grave recovery unchanged.
 - Move the Lucide manual-lock marker to the right, above the stack count.

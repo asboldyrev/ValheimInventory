@@ -17,5 +17,6 @@
     <Compile Include="../../src/QuickSlotLayout.cs" Link="QuickSlotLayout.cs" />
     <Compile Include="../../src/InventoryWindowLayout.cs" Link="InventoryWindowLayout.cs" />
     <Compile Include="../../src/ContainerWindowLayout.cs" Link="ContainerWindowLayout.cs" />
+    <Compile Include="../../src/ContainerActionPolicy.cs" Link="ContainerActionPolicy.cs" />
   </ItemGroup>
 </Project>

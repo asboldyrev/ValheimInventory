@@ -72,6 +72,20 @@ namespace ValheimInventory
 
         internal static float MainWidth(InventoryWindowLayout layout) => layout.GridWidth+2*layout.Padding;
 
+        // The detached controls have exactly the player toolbar's slider
+        // geometry, scaled to canvas coordinates. They never resize the dock.
+        internal readonly struct Toolbar
+        {
+            internal readonly float Left,Top,Width,Height;
+            internal Toolbar(float left,float top,float width,float height)
+            { Left=left; Top=top; Width=width; Height=height; }
+            internal bool Fits(float canvasRight,float canvasBottom)
+                => Width>0&&Height>0&&Left+Width<=canvasRight&&Top-Height>=canvasBottom;
+        }
+        internal static Toolbar ArrangeToolbar(Dock dock,InventoryWindowLayout layout,float sx,float sy)
+            => new Toolbar(dock.Left+dock.Width+layout.DetachedSortGap*sx,dock.Top,
+                layout.DetachedSortWidth*sx,layout.DetachedSortHeight*sy);
+
         // Leave the scroll track inside the right padding, outside the actual
         // eight-column grid and beyond the viewport's right clipping edge.
         internal readonly struct GridArea

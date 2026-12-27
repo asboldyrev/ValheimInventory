@@ -27,19 +27,32 @@ namespace ValheimInventory
             }
         }
 
+        internal bool Available => !disabled;
         internal bool CanMerge(Player player,QuickSlots quickSlots)
-            => !disabled && InventorySorter.CanEdit(player,quickSlots);
+            => Available && InventorySorter.CanEdit(player,quickSlots);
 
         internal void Merge(Player player,QuickSlots quickSlots,bool reserveEquipment,IEnumerable<int> manualLocks = null)
         {
             if(!CanMerge(player,quickSlots)) return;
+            MergeTarget(player.GetInventory(),player,quickSlots,reserveEquipment,manualLocks,null);
+        }
+
+        internal void MergeContainer(Inventory inv,Func<bool> canCommit)
+        {
+            if(!Available || canCommit==null) return;
+            MergeTarget(inv,null,null,false,null,canCommit);
+        }
+
+        private void MergeTarget(Inventory inv,Player player,QuickSlots quickSlots,
+            bool reserveEquipment,IEnumerable<int> manualLocks,Func<bool> canCommit)
+        {
+            bool container=canCommit!=null;
             try
             {
-                var inv=player.GetInventory();
                 if(inv==null) return;
                 int width=inv.GetWidth(),height=inv.GetHeight();
-                if(width<4 || height<3 || width>32 || height>32) return;
-                var layout=new SlotLayout(width,height);
+                if(!ContainerActionPolicy.TryCapacity(width,height,out int capacity) ||
+                    (!container&&(width<4||height<3))) return;
                 // Only commit to the verified real native backing list.
                 // Never assume GetAllItems is a mutable view in future builds.
                 var items=backing.GetValue(inv) as List<ItemDrop.ItemData>;
@@ -49,10 +62,10 @@ namespace ValheimInventory
                     reportedBacking=true; disabled=true; return;
                 }
                 var snapshot=items.ToArray();
-                var cells=new ItemDrop.ItemData[layout.Capacity];
-                var counts=new int[layout.Capacity];
-                var limits=new int[layout.Capacity];
-                var roles=StackConsolidation.Roles(layout,quickSlots.SortProtectedCells(inv),reserveEquipment,manualLocks);
+                var cells=new ItemDrop.ItemData[capacity];
+                var counts=new int[capacity];
+                var limits=new int[capacity];
+                var roles=container?new StackCellRole[capacity]:StackConsolidation.Roles(new SlotLayout(width,height),quickSlots.SortProtectedCells(inv),reserveEquipment,manualLocks);
                 var positions=new int[snapshot.Length];
                 for(int i=0;i<snapshot.Length;i++)
                 {
@@ -61,14 +74,14 @@ namespace ValheimInventory
                         item.m_shared.m_maxStackSize<item.m_stack)
                     { warn("Stack consolidation skipped: invalid or overfull stack."); return; }
                     var pos=item.m_gridPos;
-                    if(!layout.Contains(pos.x,pos.y))
+                    if(pos.x<0||pos.y<0||pos.x>=width||pos.y>=height)
                     { warn("Stack consolidation skipped: item outside native grid."); return; }
                     int cell=pos.y*width+pos.x;
                     if(cells[cell]!=null || !ReferenceEquals(inv.GetItemAt(pos.x,pos.y),item))
                     { warn("Stack consolidation skipped: inconsistent native grid."); return; }
                     cells[cell]=item; positions[i]=cell;
                     counts[cell]=item.m_stack; limits[cell]=item.m_shared.m_maxStackSize;
-                    if(item.m_equipped || player.IsItemEquiped(item)) roles[cell]=StackCellRole.Excluded;
+                    if(!container && (item.m_equipped || player.IsItemEquiped(item))) roles[cell]=StackCellRole.Excluded;
                 }
                 var blocked=new HashSet<string>();
                 bool Compatible(int dst,int src)
@@ -95,16 +108,19 @@ namespace ValheimInventory
                     if(!ReferenceEquals(inv.GetItemAt(p%width,p/width),snapshot[i]))
                     { warn("Stack consolidation skipped: grid changed before commit."); return; }
                 }
+                // Recheck ownership and the saved copy immediately before writing.
+                if(container&&!canCommit()) return;
                 if(!StackMergeTransaction.TryApply(items,snapshot,oldCounts,newCounts,
                     i=>i.m_stack,(i,n)=>i.m_stack=n,()=>notification.Notify(inv)))
                 { warn("Stack consolidation skipped: stale item list."); return; }
                 int freed=newCounts.Count(n=>n==0);
-                log($"Inventory stacks consolidated: {freed} cells freed; priority cells replenished, equipped and bound items preserved.");
+                log(container?$"Container stacks consolidated: {freed} cells freed.":
+                    $"Inventory stacks consolidated: {freed} cells freed; priority cells replenished, equipped and bound items preserved.");
             }
             catch(Exception e)
             {
                 disabled=true;
-                warn("Stack consolidation disabled after error: "+e);
+                warn((container?"Container stack":"Stack")+" consolidation disabled after error: "+e);
             }
         }
     }

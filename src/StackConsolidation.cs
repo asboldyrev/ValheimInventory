@@ -101,6 +101,14 @@ namespace ValheimInventory
                 if(info==null) return null;
                 fields.Add(field,info);
             }
+            // Newer ItemData stores a per-stack cheat flag. Do not lose or
+            // propagate it by merging items with different flags.
+            var cheated=type.GetField("m_cheated",Flags);
+            if(cheated!=null)
+            {
+                if(cheated.FieldType!=typeof(bool)) return null;
+                fields.Add("m_cheated",cheated);
+            }
             var shared=fields["m_shared"].FieldType;
             var name=shared.GetField("m_name",Flags);
             var usesDurability=shared.GetField("m_useDurability",Flags);
@@ -143,6 +151,7 @@ namespace ValheimInventory
             if(pa.Length>0 && pb.Length>0 && !string.Equals(pa,pb,StringComparison.Ordinal)) return "prefab name";
             foreach(string field in new[]{"m_quality","m_worldLevel","m_variant","m_crafterID"})
                 if(!Equals(Value(a,field),Value(b,field))) return field;
+            if(fields.ContainsKey("m_cheated") && !Equals(Value(a,"m_cheated"),Value(b,"m_cheated"))) return "m_cheated";
             if(!string.Equals(Normalize(Value(a,"m_crafterName") as string),Normalize(Value(b,"m_crafterName") as string),
                 StringComparison.Ordinal)) return "crafter name";
             bool durable=(bool)usesDurability.GetValue(left);

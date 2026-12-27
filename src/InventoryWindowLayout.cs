@@ -17,6 +17,7 @@ namespace ValheimInventory
         internal readonly bool ShowEquipment;
         internal readonly float SortX, SortY, SortWidth, SortHeight, SortSize, SortGap, SortButtonX, SortButtonY;
         internal readonly float SortGroupGap, SortToolbarLength, SortDividerOffset, SortDividerThickness, SortDividerLength;
+        internal readonly float DetachedSortPadding, DetachedSortWidth, DetachedSortHeight, DetachedSortGap;
         internal InventoryWindowLayout(int columns, int rows, float dx, float dy, float cellWidth,
             float cellHeight, int quickCount, bool showEquipment = true, int sortSize = DefaultSortSize)
         {
@@ -68,6 +69,10 @@ namespace ValheimInventory
             SortDividerLength = SortSize*.70f;
             SortDividerOffset = SortButtonOffset(MergeButtonIndex-1)+SortSize+(SortGroupGap-SortDividerThickness)*.5f;
             SortToolbarLength = SortButtonOffset(ToolbarCount-1)+SortSize;
+            DetachedSortPadding=Padding*scale;
+            DetachedSortWidth=SortSize+2*DetachedSortPadding;
+            DetachedSortHeight=SortToolbarLength+2*DetachedSortPadding;
+            DetachedSortGap=maxGap;
             if (showEquipment)
             {
                 // The last six native cells are represented in the sidebar;
@@ -84,12 +89,11 @@ namespace ValheimInventory
             {
                 // A compact independent vertical toolbar aligned to the top
                 // of the bag. It never occupies storage or chest space.
-                float framePadding = Padding*scale;
-                SortX = Width+maxGap;
+                SortX = Width+DetachedSortGap;
                 SortY = 0;
-                SortWidth = SortSize+2*framePadding;
-                SortHeight = SortToolbarLength+2*framePadding;
-                SortButtonX = SortButtonY = framePadding;
+                SortWidth = DetachedSortWidth;
+                SortHeight = DetachedSortHeight;
+                SortButtonX = SortButtonY = DetachedSortPadding;
             }
         }
 

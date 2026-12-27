@@ -842,6 +842,70 @@ Console.WriteLine("Take All positional reservation tests passed.");
 
 Console.WriteLine("Manual slot lock persistence, priority, independent reservation and recovery tests passed.");
 
+// Container actions use the existing planners without ANY player cell protection.
+foreach(var size in new[]{(1,1),(2,1),(3,1),(5,2),(6,4),(8,4),(8,5),(5,8)})
+{
+    int w=size.Item1,h=size.Item2;
+    Check(ContainerActionPolicy.TryCapacity(w,h,out int n)&&n==w*h,"Container dimensions, including single-slot gifts");
+    var ids=Enumerable.Repeat(-1,n).ToArray();
+    int occupied=Math.Min(n,3);
+    var keys=Enumerable.Range(0,occupied)
+        .Select(i=>new InventorySortItem("item"+(occupied-i),i+1,occupied-i)).ToArray();
+    for(int i=0;i<occupied;i++) ids[n-1-i]=i;
+    foreach(var mode in new[]{InventorySortMode.Name,InventorySortMode.Weight,InventorySortMode.Category})
+    {
+        Check(InventorySortOrder.TryPlan(ids,new bool[n],keys,mode,out var plan),"Container permutation");
+        Check(plan.Take(occupied).SequenceEqual(Enumerable.Range(0,occupied).Reverse()) &&
+            plan.Skip(occupied).All(id=>id==-1),"Every container cell participates including first row");
+        Check(InventorySortOrder.TryPlan(plan,new bool[n],keys,mode,out var repeat)&&repeat.SequenceEqual(plan),
+            "Container sorting idempotent");
+    }
+    var counts=new int[n]; var limits=new int[n]; var roles=new StackCellRole[n];
+    counts[0]=25;limits[0]=50;
+    if(n>1){counts[n-1]=25;limits[n-1]=50;}
+    Check(StackConsolidation.TryPlan(counts,limits,roles,(a,b)=>true,out var merged),"Container stack plan");
+    Check(merged.Sum()==counts.Sum()&&merged[0]==(n>1?50:25)&&(n==1||merged[n-1]==0),
+        "Container combines across first row into earliest occupied cell");
+    Check(StackConsolidation.TryPlan(counts,limits,roles,(a,b)=>false,out var unchanged)&&unchanged.SequenceEqual(counts),
+        "Incompatible container stacks never merge");
+}
+Check(!ContainerActionPolicy.TryCapacity(0,2,out _)&&!ContainerActionPolicy.TryCapacity(33,2,out _),"Invalid container capacities");
+for(int bits=0;bits<1024;bits++)
+{
+    bool B(int flag)=>(bits&flag)!=0;
+    bool allowed=ContainerActionPolicy.CanEdit(B(1),B(2),B(4),B(8),B(16),B(32),B(64),B(128),B(256),B(512));
+    Check(allowed==(bits==831),"Container mutation gate: requires current open, owned, in-use, valid, non-grave, non-loading inventory with native save callback");
+}
+Check(ContainerActionPolicy.CurrentCopy(new byte[]{1,2,3},new byte[]{1,2,3},false),"Current saved container");
+Check(!ContainerActionPolicy.CurrentCopy(new byte[]{1,2,3},new byte[]{1,2,4},false),"Never overwrite stale saved data");
+Check(ContainerActionPolicy.CurrentCopy(null,new byte[]{1},true),"New empty container");
+Check(!ContainerActionPolicy.CurrentCopy(null,new byte[]{1},false),"Unsaved nonempty container refused");
+Check(!ContainerActionPolicy.CurrentCopy(new byte[]{1},null,false),"Missing local snapshot refused");
+foreach(int slider in new[]{0,50,100})
+foreach(bool equipment in new[]{false,true})
+{
+    var bag=new InventoryWindowLayout(8,6,100,100,90,90,8,equipment,slider);
+    var det=new InventoryWindowLayout(8,6,100,100,90,90,0,false,slider);
+    var dock=ContainerWindowLayout.Below(40,550,ContainerWindowLayout.MainWidth(bag),420,0,46,100);
+    var bar=ContainerWindowLayout.ArrangeToolbar(dock,bag,1,1);
+    Check(Math.Abs(bar.Left-dock.Left-dock.Width-(det.SortX-det.Width))<.001f&&bar.Top==dock.Top&&
+        Math.Abs(bar.Width-det.SortWidth)<.001f&&Math.Abs(bar.Height-det.SortHeight)<.001f,
+        "Chest toolbar exactly matches detached bag size and aligns just outside the upper-right edge");
+    Check(bar.Fits(2000,0)&&!bar.Fits(bar.Left+bar.Width-1,0)&&!bar.Fits(2000,bar.Top-bar.Height+1),
+        "Toolbar must fit in canvas without crossing bounds");
+    var scaled=ContainerWindowLayout.ArrangeToolbar(dock,bag,.9f,.8f);
+    Check(Math.Abs(scaled.Width-bar.Width*.9f)<.001f&&Math.Abs(scaled.Height-bar.Height*.8f)<.001f,
+        "Container toolbar independently maps the fixed native scale");
+}
+{
+    var identity=StackIdentity.Resolve(typeof(MergeMock),p=>((MergePrefab)p)?.Name);
+    var a=new MergeMock{m_stack=25};var b=new MergeMock{m_stack=25,m_cheated=true};
+    Check(!identity.Compatible(a,b)&&identity.Mismatch(a,b)=="m_cheated","Preserve per-stack cheat flag");
+    b.m_cheated=false;
+    Check(identity.Compatible(a,b),"Equal cheat flags do not block compatible stacks");
+}
+Console.WriteLine("Container action ownership, stale snapshots, all-cell sorting and merging, and detached toolbar tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }
@@ -884,6 +948,7 @@ sealed class MergeMock
     public MergePrefab m_dropPrefab=new MergePrefab();
     public object m_unknown;
     public int m_stack,m_gridPos,m_quality=1,m_worldLevel,m_variant;
+    public bool m_cheated;
     public float m_durability=100,m_lastAttackTime;
     public long m_crafterID;
     public string m_crafterName="";

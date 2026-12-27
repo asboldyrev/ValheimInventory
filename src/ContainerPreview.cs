@@ -111,8 +111,12 @@ namespace ValheimInventory
         }
 
         private readonly Action<string> log;
+        private readonly SortIcons sortIcons;
+        private readonly ContainerActions actions;
+        private InventoryActionToolbar toolbar;
         private string lastWarning;
-        internal ContainerPreview(Action<string> log) { this.log=log; }
+        internal ContainerPreview(Action<string> log,SortIcons icons,ContainerActions actions)
+        { this.log=log; sortIcons=icons; this.actions=actions; }
         private void Report(string message) { if(lastWarning!=message) { lastWarning=message; log(message); } }
 
         private Container current, blockedSource;
@@ -206,6 +210,8 @@ namespace ValheimInventory
             var transparent=oldBackground; transparent.a=0; bg.color=transparent;
             frame=InventoryCellSkin.OpaqueWindow(root,"ValheimInventory.ContainerWindow");
             frame.SetAsFirstSibling();
+            // Capture the exact native container represented by this toolbar.
+            toolbar=new InventoryActionToolbar(frame,sortIcons,log,mode=>actions.Sort(source,mode),()=>actions.Merge(source));
             title=EquipmentPreview.Text(frame,TextRole.Title,Tone.Ink,TextAlignmentOptions.MidlineLeft,true);
             count=EquipmentPreview.Text(frame,TextRole.Caption,Tone.Muted);
             weightCard=ModCore.UI.Panel(frame,"Weight metric",Surface.Card,1,false);
@@ -322,15 +328,15 @@ namespace ValheimInventory
             { Restore(); return; }
             // The game clears m_currentContainer before the closing animation
             // finishes. Keep the existing styled controls until actually hidden.
-            if(source==null) { if(root!=panel) Restore(); return; }
+            if(source==null) { if(root!=panel) Restore(); else toolbar?.Hide(); return; }
             if(!(EquipmentPreview.Read(grid,"m_elements") is IList elements) || elements.Count==0)
-            { if(root!=panel || current!=source) Restore(); return; }
+            { if(root!=panel || current!=source) Restore(); else toolbar?.Hide(); return; }
             var bg=panel.Find("Bkg")?.GetComponent<Image>() ?? panel.Find("Background")?.GetComponent<Image>();
             if(bg==null) { Restore(); Report("Container window: native background not found; left native."); return; }
             var canvas=playerWindow.GetComponentInParent<Canvas>();
             if(canvas==null || !(canvas.rootCanvas.transform is RectTransform space) || !panel.IsChildOf(space))
             { Restore(); return; }
-            if(!Bounds(playerWindow,space,out var initialBag)) return;
+            if(!Bounds(playerWindow,space,out var initialBag)) { toolbar?.Hide(); return; }
             if(blockedSource==source && Mathf.Abs(initialBag.width-blockedWidth)<.1f &&
                 Mathf.Abs(initialBag.height-blockedHeight)<.1f && Mathf.Abs(space.rect.height-blockedCanvasHeight)<.1f) return;
             blockedSource=null;
@@ -343,7 +349,7 @@ namespace ValheimInventory
             }
             if(placed && Vector2.Distance(root.anchoredPosition,appliedPosition)>.2f)
                 originalPosition=root.anchoredPosition;
-            if(!Bounds(playerWindow,space,out var bag) || !Bounds(background,space,out var native)) return;
+            if(!Bounds(playerWindow,space,out var bag) || !Bounds(background,space,out var native)) { toolbar?.Hide(); return; }
             float sx=bag.width/layout.Width, sy=bag.height/layout.Height;
             float px=dx*sx, py=dy*sy;
             var inv=source.GetInventory();
@@ -390,6 +396,15 @@ namespace ValheimInventory
             var transparent=oldBackground; transparent.a=0; bg.color=transparent;
             PutCanvas(frame,space,dock.Left,dock.Top,dock.Width,dock.Height);
             UpdateSlots(elements);
+            var bar=ContainerWindowLayout.ArrangeToolbar(dock,layout,sx,sy);
+            // Never draw over the container cells/scroll track or outside the canvas.
+            if(bar.Fits(space.rect.xMax,space.rect.yMin) && source.GetComponentInParent<TombStone>()==null)
+            {
+                PutCanvas(toolbar.Root,space,bar.Left,bar.Top,bar.Width,bar.Height);
+                var player=Player.m_localPlayer;
+                toolbar.LayoutContainer(layout,dx,dy,actions.CanSort(player,source),actions.CanMerge(player,source));
+            }
+            else toolbar?.Hide();
             HideGraphic(nativeName); HideNativeWeight();
 
             float left=dock.Left+pad, rowHeight=py*.43f;
@@ -423,6 +438,7 @@ namespace ValheimInventory
             foreach(var entry in hidden) if(entry.Key!=null) entry.Key.enabled=entry.Value;
             hidden.Clear();
             if(background!=null && background.GetComponent<Image>() is Image bg) bg.color=oldBackground;
+            toolbar?.Hide(); toolbar=null;
             EquipmentPreview.DestroyNode(frame);
             current=null; root=null; background=null; frame=null; nativeName=null; nativeWeight=null;
             takeState=null; stackState=null; takeRect=null; stackRect=null;

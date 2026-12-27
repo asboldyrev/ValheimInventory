@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.30";
+        public const string Version = "0.1.31";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -64,7 +64,8 @@ namespace ValheimInventory
             locks = new ManualSlotLocks(Config,registration,ToggleHoveredLock);
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
             merger = new InventoryStackMerger(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
-            view = new EquipmentPreview(m => Logger.LogInfo(m),SortInventory,MergeInventory);
+            var containerActions=new ContainerActions(m=>Logger.LogInfo(m),m=>Logger.LogWarning(m));
+            view = new EquipmentPreview(m => Logger.LogInfo(m),SortInventory,MergeInventory,containerActions);
             drag = new EquipmentDrag(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
             drag.Install();
             reservation = new PickupReservation(this, m => Logger.LogWarning(m), m => Logger.LogInfo(m));
