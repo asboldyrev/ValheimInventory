@@ -30,7 +30,8 @@ namespace ValheimInventory
         private readonly NativeCraftSearch search;
         private readonly CraftSearchInputGuard inputGuard;
         private CraftSearchBar searchBar;
-        private bool searchInstalled,searchAttempted,searchOpen,searchRefresh;
+        private bool searchInstalled,searchAttempted;
+        private readonly CraftRefreshState refreshState=new CraftRefreshState();
         private CraftingStation searchStation;
         private string lastSearchText="";
         private CraftRecipeSort sortFlags, cachedFlags, appliedFlags;
@@ -418,10 +419,9 @@ namespace ValheimInventory
         internal void BlurSearch()=>searchBar?.Blur();
         internal void CloseSearch()
         {
-            if(!searchOpen)return;
-            searchRefresh|=search.Active;
+            if(!refreshState.Close(search.Active))return;
             search.Clear();
-            searchOpen=false;lastSearchText="";
+            lastSearchText="";
             searchBar?.Blur();
         }
         // A failed search component must not disable the existing skin.
@@ -429,12 +429,12 @@ namespace ValheimInventory
         {
             CloseSearch();
             searchBar?.Dispose();searchBar=null;
-            if(refreshNative && searchRefresh && gui!=null && gui==InventoryGui.instance && InventoryGui.IsVisible() && Player.m_localPlayer!=null)
+            if(refreshNative && refreshState.NeedsNativeRestore && gui!=null && gui==InventoryGui.instance && InventoryGui.IsVisible() && Player.m_localPlayer!=null)
             {
                 RestoreRows();
                 try{search.Refresh(gui);}catch(Exception e){log("Native recipe refresh after clearing search: "+e.Message);}
             }
-            searchRefresh=false;
+            refreshState.Reset();
         }
         private bool TickSearch()
         {
@@ -460,27 +460,40 @@ namespace ValheimInventory
                 RemoveSearchBar(true);return true;
             }
             var station=NativeCraftSearch.Station();
-            if(!searchOpen || searchStation!=station)
+            if(refreshState.Enter(searchStation!=station,Time.frameCount,search.Active))
             {
-                searchRefresh|=search.Active;
                 search.Context(gui,station);searchStation=station;
-                searchOpen=true;lastSearchText="";searchBar.Reset();
+                lastSearchText="";searchBar.Reset();
             }
             bool canRefresh=InventorySorter.CanEditInventory(Player.m_localPlayer);
             if(canRefresh && lastSearchText!=searchBar.Text)
             {
                 lastSearchText=searchBar.Text;
-                searchRefresh|=search.Apply(lastSearchText);
+                refreshState.QueryChanged(search.Apply(lastSearchText));
             }
             bool refreshed=false;
-            if(canRefresh && searchRefresh)
+            if(refreshState.Ready(canRefresh,Time.frameCount))
             {
+                bool opening=refreshState.Initializing;
                 RestoreRows();
+                // Rebuild using the final, trimmed viewport rather than the
+                // opening frame's native geometry. This is the same native
+                // rebuild as clearing a search. An empty query filters nothing.
+                if(opening)Canvas.ForceUpdateCanvases();
+                int before=opening && Read(gui,"m_availableRecipes") is IList previous?previous.Count:-1;
+                float heightBefore=opening && scroll!=null && scroll.content!=null?scroll.content.rect.height:0;
                 bool focused=searchBar.Focused;
                 search.Refresh(gui);
-                searchRefresh=false;
+                refreshState.Complete();
+                Canvas.ForceUpdateCanvases();
                 if(focused)searchBar.Refocus();
                 if(scroll!=null){scroll.StopMovement();scroll.verticalNormalizedPosition=1;}
+                if(opening && Read(gui,"m_availableRecipes") is IList current)
+                {
+                    float heightAfter=scroll!=null && scroll.content!=null?scroll.content.rect.height:0;
+                    if(before!=current.Count || Mathf.Abs(heightBefore-heightAfter)>.5f)
+                        log($"Recipe list refreshed after opening: {before} -> {current.Count} rows, content height {heightBefore:F1} -> {heightAfter:F1}.");
+                }
                 refreshed=true;
             }
             return refreshed;

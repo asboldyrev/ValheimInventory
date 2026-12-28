@@ -1004,6 +1004,38 @@ for(int flags=0;flags<16;flags++)
 Check(CraftRecipeOrder.Order(Array.Empty<CraftRecipeSortKey>(),CraftRecipeSort.Name).Length==0,"No recipe results");
 Console.WriteLine("Recipe sorting tests passed.");
 
+// The unfiltered list must be rebuilt exactly once after the header has
+// reserved its space, even with no typing or changes in station recipes.
+var craftRefresh=new CraftRefreshState();
+Check(craftRefresh.Enter(false,200,false),"First open requests native refresh");
+Check(craftRefresh.Initializing && !craftRefresh.Ready(true,200),"Wait for opening-frame layout");
+Check(!craftRefresh.Ready(false,201),"Do not interrupt crafting/dragging");
+Check(craftRefresh.Ready(true,202),"Refresh empty search after opening");
+craftRefresh.Complete();
+Check(!craftRefresh.Ready(true,203) && !craftRefresh.Enter(false,203,false),"No perpetual rebuild in same context");
+craftRefresh.QueryChanged(true);
+Check(craftRefresh.Ready(true,203),"Search changes refresh immediately after initialization");
+craftRefresh.Complete();
+Check(craftRefresh.Enter(true,204,true),"Station change requests rebuild even with prior query");
+Check(!craftRefresh.Ready(true,204) && craftRefresh.Ready(true,205),"Station change waits for layout");
+craftRefresh.Complete();
+craftRefresh.Close(true);
+Check(craftRefresh.NeedsNativeRestore && !craftRefresh.Ready(true,206),"Close keeps unfilter request but never refreshes hidden inventory");
+Check(craftRefresh.Enter(false,207,false),"Reopen same station still refreshes");
+Check(craftRefresh.Ready(true,208),"Reopen unfiltered recipes");
+craftRefresh.Complete();
+craftRefresh.Close(false);
+Check(!craftRefresh.NeedsNativeRestore,"Closing an empty search does not require vanilla restore");
+Check(craftRefresh.Enter(false,209,false),"Open again");
+craftRefresh.Close(false);
+Check(!craftRefresh.Initializing && !craftRefresh.NeedsNativeRestore && !craftRefresh.Ready(true,210),"Close before first refresh cancels initialization");
+craftRefresh.Enter(false,211,false);
+craftRefresh.QueryChanged(true);
+Check(!craftRefresh.Ready(true,211) && craftRefresh.Ready(true,212),"Coalesce first query with opening refresh");
+craftRefresh.Reset();
+Check(!craftRefresh.Ready(true,213) && !craftRefresh.NeedsNativeRestore,"Disposal clears all pending requests");
+Console.WriteLine("Recipe opening and search refresh lifecycle tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

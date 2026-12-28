@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.37 — experimental
+- Refresh the native unfiltered recipe panel once after the search/sort header has reserved viewport space on initial opening, reopening and station changes. Addresses the reported Oat Milk recipe missing in List mode until searching. Use the same native refresh path as search, force layout before/after, reset scroll to top, defer during crafting/dragging and coalesce an immediate search with initialization. Include diagnostic native row counts/content height when changed and lifecycle regression tests. No recipe eligibility changes.
+
 ## 0.1.36 — experimental
 - Add four composable Core/Lucide recipe sorting toggles below search, shared by List and Grid: localized name, native item type, ascending required station level, and craftable first. Fixed precedence: craftable, level, type, name, native order; all off restores native order.
 - Reposition existing recipe rows without changing native indices, selection, listeners, or requirements. Refresh order on native metadata changes; retain search input guard. Sorting options are session-wide; controller index navigation may retain native order. Category filters and per-station persistence deferred. Add deterministic permutation tests.
