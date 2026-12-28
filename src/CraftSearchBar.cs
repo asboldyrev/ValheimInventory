@@ -150,7 +150,7 @@ namespace ValheimInventory
             sortTip=InventoryCellSkin.OpaqueWindow(header,"ValheimInventory.RecipeSortTooltip");
             sortTip.GetComponent<Image>().raycastTarget=false;
             sortHint=ModCore.UI.Text(sortTip,"",TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
-            sortHint.raycastTarget=false;Ui.Stretch(sortHint,4,0,4,0);
+            sortHint.raycastTarget=false;Ui.Stretch(sortHint.rectTransform,4,0,4,0);
             sortTip.gameObject.SetActive(false);
         }
         private static string SortHelp(int index)
