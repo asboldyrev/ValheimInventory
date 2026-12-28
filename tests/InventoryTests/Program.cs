@@ -973,6 +973,37 @@ textFocus.Enter(108);textFocus.Reset();
 Check(!textFocus.Blocks(true,false,108),"Destroyed search field clears capture immediately");
 Console.WriteLine("Recipe text input focus lifetime tests passed.");
 
+// Independent composable recipe sorts, including entries with incomplete
+// metadata, native order ties and repeated/missing item names.
+var recipeSortKeys=new[]{
+    new CraftRecipeSortKey("Oak",2,3,false),
+    new CraftRecipeSortKey("Apple",1,2,true),
+    new CraftRecipeSortKey("Birch",2,1,true),
+    new CraftRecipeSortKey("apple",1,2,true),
+    new CraftRecipeSortKey(null,null,null,null),
+    new CraftRecipeSortKey("Ash",1,1,false)
+};
+void RecipeOrder(CraftRecipeSort flags,params int[] expected)
+{
+    Check(CraftRecipeOrder.Order(recipeSortKeys,flags).SequenceEqual(expected),"Recipe sort "+flags);
+}
+RecipeOrder(CraftRecipeSort.None,0,1,2,3,4,5);
+RecipeOrder(CraftRecipeSort.Name,1,3,5,2,0,4);
+RecipeOrder(CraftRecipeSort.Type,1,3,5,0,2,4);
+RecipeOrder(CraftRecipeSort.Level,2,5,1,3,0,4);
+RecipeOrder(CraftRecipeSort.CraftableFirst,1,2,3,0,5,4);
+RecipeOrder(CraftRecipeSort.Name|CraftRecipeSort.Type,1,3,5,2,0,4);
+RecipeOrder(CraftRecipeSort.Name|CraftRecipeSort.Type|CraftRecipeSort.Level,5,2,1,3,0,4);
+RecipeOrder(CraftRecipeSort.Name|CraftRecipeSort.Type|CraftRecipeSort.Level|CraftRecipeSort.CraftableFirst,2,1,3,5,0,4);
+for(int flags=0;flags<16;flags++)
+{
+    var permutation=CraftRecipeOrder.Order(recipeSortKeys,(CraftRecipeSort)flags);
+    Check(permutation.OrderBy(i=>i).SequenceEqual(Enumerable.Range(0,recipeSortKeys.Length)),"Recipe rows not lost/duplicated");
+    Check(permutation.SequenceEqual(CraftRecipeOrder.Order(recipeSortKeys,(CraftRecipeSort)flags)),"Deterministic recipe order");
+}
+Check(CraftRecipeOrder.Order(Array.Empty<CraftRecipeSortKey>(),CraftRecipeSort.Name).Length==0,"No recipe results");
+Console.WriteLine("Recipe sorting tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

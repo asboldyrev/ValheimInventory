@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.36 — experimental
+- Add four composable Core/Lucide recipe sorting toggles below search, shared by List and Grid: localized name, native item type, ascending required station level, and craftable first. Fixed precedence: craftable, level, type, name, native order; all off restores native order.
+- Reposition existing recipe rows without changing native indices, selection, listeners, or requirements. Refresh order on native metadata changes; retain search input guard. Sorting options are session-wide; controller index navigation may retain native order. Category filters and per-station persistence deferred. Add deterministic permutation tests.
+
 ## 0.1.35 — experimental
 - Isolate recipe search typing from gameplay: block the native input path responsible for the reported Cyrillic й/physical Q autorun; don't special-case individual bindings. Advertise the keyboard capture through the native chat-focus check (also used by Core), gate player/controller input and named ZInput actions and keyboard queries. Keep raw TMP input and pointer events intact.
 - Protect the frame in which Escape, Enter or a click ends editing, preserve the current query on Escape, and release capture on close, hidden field, scene change or disposal. No gameplay key rebinding, persistent input state or Core update.

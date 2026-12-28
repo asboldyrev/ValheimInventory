@@ -20,6 +20,7 @@
     <Compile Include="../../src/ContainerActionPolicy.cs" Link="ContainerActionPolicy.cs" />
     <Compile Include="../../src/TextEntryFocus.cs" Link="TextEntryFocus.cs" />
     <Compile Include="../../src/CraftRecipeSearch.cs" Link="CraftRecipeSearch.cs" />
+    <Compile Include="../../src/CraftRecipeSort.cs" Link="CraftRecipeSort.cs" />
     <Compile Include="../../src/CraftRecipeLayout.cs" Link="CraftRecipeLayout.cs" />
   </ItemGroup>
 </Project>

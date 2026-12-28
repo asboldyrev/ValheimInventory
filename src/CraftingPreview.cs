@@ -33,6 +33,18 @@ namespace ValheimInventory
         private bool searchInstalled,searchAttempted,searchOpen,searchRefresh;
         private CraftingStation searchStation;
         private string lastSearchText="";
+        private CraftRecipeSort sortFlags, cachedFlags, appliedFlags;
+        private List<RectTransform> nativeOrder=new List<RectTransform>(),visualOrder=new List<RectTransform>();
+        private float nextSortCheck;
+        private bool sortMetadataWarning;
+        private static readonly MethodInfo RequiredLevel=typeof(Recipe).GetMethod("GetRequiredStationLevel",
+            BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,new[]{typeof(int)},null);
+        private void ToggleSort(CraftRecipeSort flag)
+        {
+            if(!InventorySorter.CanEditInventory(Player.m_localPlayer))return;
+            sortFlags^=flag;
+            nextSortCheck=0;
+        }
         internal bool SearchFocused=>searchBar!=null && searchBar.Focused;
 
         internal CraftingPreview(Action<string> log) { this.log=log;search=new NativeCraftSearch(log);inputGuard=new CraftSearchInputGuard(log); }
@@ -225,8 +237,9 @@ namespace ValheimInventory
 
         // The native recipe array is the authoritative order. Search passes
         // a filtered recipe input to vanilla; native rows are never recreated here.
-        private List<RectTransform> CurrentRows()
+        private List<RectTransform> CurrentRows(out IList nativeData)
         {
+            nativeData=null;
             var result=new List<RectTransform>();
             if(Read(gui,"m_availableRecipes") is IList data)
             {
@@ -237,7 +250,7 @@ namespace ValheimInventory
                         {result.Clear();break;}
                     result.Add(r);
                 }
-                if(result.Count==data.Count)return result;
+                if(result.Count==data.Count){nativeData=data;return result;}
             }
             // For builds using a different recipe-pair member name, native
             // direct children in their actual visual order are a safe fallback.
@@ -247,22 +260,69 @@ namespace ValheimInventory
                 if(r!=null && r.gameObject.activeSelf && Child(r,"icon")!=null && Child(r,"name")!=null)
                     result.Add(r);
             }
-            if(rows.Count!=0)
-            {
-                // In grid mode a row's position is not the original list index.
-                // Keep native identity/order if these exact entries survived.
-                var ordered=new List<RectTransform>();
-                foreach(var row in rows)if(result.Contains(row.Rect))ordered.Add(row.Rect);
-                foreach(var r in result)if(!ordered.Contains(r))ordered.Add(r);
-                if(ordered.Count==result.Count && ordered.Count==rows.Count)return ordered;
-            }
+            // Never read our own sorted geometry as the native order.
+            if(nativeOrder.Count==result.Count && nativeOrder.TrueForAll(r=>result.Contains(r)))
+                return new List<RectTransform>(nativeOrder);
+            RestoreRows();
             result.Sort((a,b)=>b.anchoredPosition.y.CompareTo(a.anchoredPosition.y));
             return result;
+        }
+        private static bool SameOrder(List<RectTransform> a,List<RectTransform> b)
+        {
+            if(a.Count!=b.Count)return false;
+            for(int i=0;i<a.Count;i++)if(a[i]!=b[i])return false;
+            return true;
+        }
+        private static CraftRecipeSortKey SortKey(object entry)
+        {
+            var recipe=(Read(entry,"Recipe")??Read(entry,"m_recipe")) as Recipe;
+            var item=(Read(entry,"ItemData")??Read(entry,"m_itemData")??Read(entry,"Item")??Read(entry,"m_item")) as ItemDrop.ItemData;
+            var shared=recipe!=null && recipe.m_item!=null?recipe.m_item.m_itemData?.m_shared:null;
+            string name=shared?.m_name;
+            if(!string.IsNullOrEmpty(name) && Localization.instance!=null)
+            {
+                name=Localization.instance.Localize(name);
+                if(name.StartsWith("$",StringComparison.Ordinal))name=null;
+            }
+            else name=null;
+            int? level=null;
+            if(recipe!=null && RequiredLevel!=null && RequiredLevel.ReturnType==typeof(int))
+                level=(int)RequiredLevel.Invoke(recipe,new object[]{item!=null?item.m_quality+1:1});
+            var value=Read(entry,"CanCraft")??Read(entry,"m_canCraft");
+            return new CraftRecipeSortKey(name,shared!=null?(int?)shared.m_itemType:null,level,value is bool b?(bool?)b:null);
+        }
+        private List<RectTransform> SortedRows(List<RectTransform> native,IList data,bool enabled)
+        {
+            bool changed=!SameOrder(native,nativeOrder);
+            if(sortFlags==CraftRecipeSort.None || searchBar==null || data==null || data.Count!=native.Count ||
+                list.GetComponent<LayoutGroup>()!=null)
+            {
+                nativeOrder=native;visualOrder=native;cachedFlags=CraftRecipeSort.None;nextSortCheck=0;
+                return visualOrder;
+            }
+            if(!changed && cachedFlags==sortFlags && (!enabled || Time.unscaledTime<nextSortCheck))return visualOrder;
+            nativeOrder=native;cachedFlags=sortFlags;nextSortCheck=Time.unscaledTime+.35f;
+            try
+            {
+                var keys=new CraftRecipeSortKey[native.Count];
+                for(int i=0;i<keys.Length;i++)keys[i]=SortKey(data[i]);
+                var permutation=CraftRecipeOrder.Order(keys,sortFlags);
+                visualOrder=new List<RectTransform>(native.Count);
+                foreach(int i in permutation)visualOrder.Add(native[i]);
+            }
+            catch(Exception e)
+            {
+                if(!sortMetadataWarning){log("Recipe sort metadata unavailable; keeping native order: "+e.Message);sortMetadataWarning=true;}
+                visualOrder=native;
+            }
+            return visualOrder;
         }
         private sealed class Row
         {
             internal readonly RectTransform Rect;
             private readonly List<Action> undo=new List<Action>(),geometry=new List<Action>();
+            private Vector3? listPosition;
+            internal bool PositionStillApplied=>!listPosition.HasValue || Rect==null || (Rect.anchoredPosition3D-listPosition.Value).sqrMagnitude<.01f;
             internal Row(RectTransform row)
             {
                 Rect=row;
@@ -273,6 +333,12 @@ namespace ValheimInventory
                 if(label!=null)undo.Add(PaintText(label,TextRole.Body,false,false));
                 var selected=Child(row,"selected")?.GetComponent<Image>();
                 if(selected!=null)undo.Add(Paint(selected,Surface.Button,Color.Lerp(Color.white,ModCore.UI.C(Tone.Accent),.32f)));
+            }
+            internal void ListPosition(Vector3 position)
+            {
+                var original=Rect.anchoredPosition3D;
+                Rect.anchoredPosition3D=position;listPosition=position;
+                geometry.Add(()=>{if(Rect!=null && PositionStillApplied)Rect.anchoredPosition3D=original;});
             }
             internal void Grid(float x,float y,float cell)
             {
@@ -385,7 +451,7 @@ namespace ValheimInventory
             if(!searchAttempted)
             {
                 searchAttempted=true;
-                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,log);
+                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,ToggleSort,log);
             }
             if(searchBar==null)return false;
             if(!searchBar.Valid())
@@ -430,17 +496,37 @@ namespace ValheimInventory
             }
             if(!root.gameObject.activeInHierarchy){CloseSearch();return;}
             bool searched=TickSearch();
-            var recipeRows=CurrentRows();
-            searchBar?.Update(InventorySorter.CanEditInventory(Player.m_localPlayer),search.Active && recipeRows.Count==0);
+            var native=CurrentRows(out var data);
+            bool enabled=InventorySorter.CanEditInventory(Player.m_localPlayer);
+            searchBar?.Update(enabled,search.Active && native.Count==0,sortFlags);
+            var recipeRows=SortedRows(native,data,enabled);
+            bool manuallySorted=appliedFlags!=sortFlags;
             float available=UsableWidth(recipeRows);
             bool same=Same(recipeRows);
             bool unchangedGrid=!gridApplied || (list!=null && Mathf.Abs(list.rect.height-appliedListHeight)<.1f);
-            if(!searched && same && applied==mode && (mode==CraftRecipeView.List || (unchangedGrid && Mathf.Abs(viewportWidth-available)<.1f)))return;
-            float normalized=searched?1:scroll!=null?scroll.verticalNormalizedPosition:1;
+            bool unchangedPositions=rows.TrueForAll(row=>row.PositionStillApplied);
+            if(!searched && !manuallySorted && same && applied==mode && unchangedPositions &&
+                (mode==CraftRecipeView.List || (unchangedGrid && Mathf.Abs(viewportWidth-available)<.1f)))return;
+            float normalized=searched || manuallySorted?1:scroll!=null?scroll.verticalNormalizedPosition:1;
             RestoreRows();
-            applied=mode;
+            applied=mode;appliedFlags=sortFlags;
+            // Capture all native positions before moving any row: native
+            // recipe indices, buttons and listeners are left untouched.
+            var positions=new Vector3[native.Count];
+            for(int i=0;i<native.Count;i++)positions[i]=native[i].anchoredPosition3D;
             foreach(var r in recipeRows)if(r!=null)rows.Add(new Row(r));
             viewportWidth=available;
+            if(mode==CraftRecipeView.List)
+            {
+                if(!SameOrder(native,recipeRows))
+                {
+                    bool compatible=native.TrueForAll(r=>r.anchorMin==native[0].anchorMin &&
+                        r.anchorMax==native[0].anchorMax && r.pivot==native[0].pivot);
+                    if(compatible)for(int i=0;i<rows.Count;i++)rows[i].ListPosition(positions[i]);
+                }
+                if(scroll!=null && (searched || manuallySorted)){scroll.StopMovement();scroll.verticalNormalizedPosition=1;}
+                return;
+            }
             if(mode!=CraftRecipeView.Grid || scroll==null || rows.Count==0 || list.GetComponent<LayoutGroup>()!=null)return;
             available=UsableWidth(recipeRows);
             viewportWidth=available;
@@ -481,6 +567,7 @@ namespace ValheimInventory
             RemoveSearchBar(true);searchAttempted=false;
             for(int i=chromeUndo.Count-1;i>=0;i--)chromeUndo[i]();
             chromeUndo.Clear();gui=null;root=null;info=null;list=null;scroll=null;
+            nativeOrder=new List<RectTransform>();visualOrder=new List<RectTransform>();cachedFlags=CraftRecipeSort.None;nextSortCheck=0;
         }
         internal void Dispose(){try{Restore();}finally{try{inputGuard.Dispose();}finally{search.Dispose();}}}
     }
