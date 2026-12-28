@@ -955,6 +955,24 @@ Check(ReferenceEquals(craftSearchOriginal,CraftSearchText.Filter(craftSearchOrig
 Check(CraftSearchText.Filter(new List<string>{"Wood","Stone"},CraftSearchText.Terms("zzz"),n=>n).Count==0,"No matches produces empty native input");
 Console.WriteLine("Crafting recipe text matching and non-mutating filter tests passed.");
 
+var textFocus=new TextEntryFocus();
+Check(!textFocus.Blocks(true,false,100),"Unfocused field does not block");
+textFocus.Enter(100);
+Check(textFocus.Blocks(true,true,100),"Selection and typing block gameplay now");
+Check(textFocus.Blocks(true,true,101),"Focus continues across frames and native recipe refreshes");
+textFocus.Leave(101);
+Check(textFocus.Blocks(true,false,101),"Escape/submit/blur does not leak to gameplay on the releasing frame");
+Check(!textFocus.Blocks(true,false,102),"Unfocused field restores input on next frame");
+textFocus.Enter(103);
+Check(!textFocus.Blocks(false,true,103),"Hidden or disconnected field cannot hold the game input lock");
+Check(!textFocus.Blocks(true,false,104),"Reopened field has no stale capture");
+Check(textFocus.Blocks(true,true,105),"New focus acquired without explicit selection callback");
+Check(textFocus.Blocks(true,false,106),"Lost focus detected by polling also protects the release frame");
+Check(!textFocus.Blocks(true,false,107),"Polling release never locks future gameplay");
+textFocus.Enter(108);textFocus.Reset();
+Check(!textFocus.Blocks(true,false,108),"Destroyed search field clears capture immediately");
+Console.WriteLine("Recipe text input focus lifetime tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

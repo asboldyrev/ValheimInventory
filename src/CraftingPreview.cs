@@ -28,13 +28,14 @@ namespace ValheimInventory
         private bool gridApplied;
         private RectTransform scrollContent;
         private readonly NativeCraftSearch search;
+        private readonly CraftSearchInputGuard inputGuard;
         private CraftSearchBar searchBar;
         private bool searchInstalled,searchAttempted,searchOpen,searchRefresh;
         private CraftingStation searchStation;
         private string lastSearchText="";
         internal bool SearchFocused=>searchBar!=null && searchBar.Focused;
 
-        internal CraftingPreview(Action<string> log) { this.log=log;search=new NativeCraftSearch(log); }
+        internal CraftingPreview(Action<string> log) { this.log=log;search=new NativeCraftSearch(log);inputGuard=new CraftSearchInputGuard(log); }
         internal bool VisualsVisible => (root!=null && root.gameObject.activeInHierarchy) || (info!=null && info.gameObject.activeInHierarchy);
         private static RectTransform Rect(object value)=>EquipmentPreview.TransformOf(value) as RectTransform;
         private static RectTransform Child(Transform parent,string name)=>parent!=null?parent.Find(name) as RectTransform:null;
@@ -371,8 +372,12 @@ namespace ValheimInventory
         }
         private bool TickSearch()
         {
-            if(!searchInstalled){searchInstalled=true;search.Install();}
-            if(!search.Available)
+            if(!searchInstalled)
+            {
+                searchInstalled=true;search.Install();
+                if(search.Available)inputGuard.Install();
+            }
+            if(!search.Available || !inputGuard.Available)
             {
                 if(searchBar!=null)RemoveSearchBar(true);
                 return false;
@@ -380,7 +385,7 @@ namespace ValheimInventory
             if(!searchAttempted)
             {
                 searchAttempted=true;
-                searchBar=CraftSearchBar.TryCreate(scroll,log);
+                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,log);
             }
             if(searchBar==null)return false;
             if(!searchBar.Valid())
@@ -477,6 +482,6 @@ namespace ValheimInventory
             for(int i=chromeUndo.Count-1;i>=0;i--)chromeUndo[i]();
             chromeUndo.Clear();gui=null;root=null;info=null;list=null;scroll=null;
         }
-        internal void Dispose(){try{Restore();}finally{search.Dispose();}}
+        internal void Dispose(){try{Restore();}finally{try{inputGuard.Dispose();}finally{search.Dispose();}}}
     }
 }

@@ -16,6 +16,7 @@ namespace ValheimInventory
         private readonly List<Action> undo=new List<Action>();
         private readonly SortIcons icons=new SortIcons();
         private readonly ScrollRect scroll;
+        private readonly CraftSearchInputGuard inputGuard;
         private RectTransform outer,host,header;
         private TMP_InputField input;
         private Button clear;
@@ -24,7 +25,7 @@ namespace ValheimInventory
         private string language;
         internal string Text=>input!=null?input.text:"";
         internal bool Focused=>input!=null && input.isFocused;
-        private CraftSearchBar(ScrollRect scroll){this.scroll=scroll;}
+        private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard){this.scroll=scroll;this.inputGuard=inputGuard;}
         private static Rect Bounds(RectTransform r,RectTransform host)
         {
             var corners=new Vector3[4];r.GetWorldCorners(corners);
@@ -52,13 +53,13 @@ namespace ValheimInventory
             r.position+=before-r.TransformPoint(new Vector3(0,r.rect.yMin,0));
             return true;
         }
-        internal static CraftSearchBar TryCreate(ScrollRect scroll,Action<string> log)
+        internal static CraftSearchBar TryCreate(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<string> log)
         {
-            if(scroll==null || scroll.content==null)return null;
-            var bar=new CraftSearchBar(scroll);
+            if(scroll==null || scroll.content==null || inputGuard==null || !inputGuard.Available)return null;
+            var bar=new CraftSearchBar(scroll,inputGuard);
             try
             {
-                if(bar.Build())return bar;
+                if(bar.Build()){inputGuard.Bind(bar.input);return bar;}
                 log("Recipe search header skipped: unsupported scroll geometry.");
             }
             catch(Exception e){log("Recipe search header unavailable: "+e.Message);}
@@ -90,6 +91,7 @@ namespace ValheimInventory
             // The row spans the whole scroll column including the scrollbar
             // gutter. Leave the right-hand recipe information untouched.
             input=ModCore.UI.TextInput(header,"",null,"",80,BarHeight);
+            input.restoreOriginalTextOnEscape=false;
             var inputRect=(RectTransform)input.transform;
             Ui.Stretch(inputRect);
             var viewport=input.textViewport;
@@ -135,7 +137,11 @@ namespace ValheimInventory
             var b=Bounds(outer,host);
             Ui.Place(header,new Vector2(0,1),new Vector2(0,1),b.xMin-host.rect.xMin,
                 b.yMax-host.rect.yMax+BarHeight+Gap,b.width,BarHeight);
-            if(input.interactable!=enabled)input.interactable=enabled;
+            if(input.interactable!=enabled)
+            {
+                if(!enabled)Blur();
+                input.interactable=enabled;
+            }
             bool showClear=Text.Length!=0;
             clear.gameObject.SetActive(showClear);clear.interactable=enabled;
             Ui.Stretch(input.textViewport,25,3,showClear?25:7,3);
@@ -159,10 +165,11 @@ namespace ValheimInventory
             if(input.isFocused)input.DeactivateInputField();
             if(EventSystem.current!=null && EventSystem.current.currentSelectedGameObject==input.gameObject)
                 EventSystem.current.SetSelectedGameObject(null);
+            inputGuard.Release(input);
         }
         public void Dispose()
         {
-            Blur();
+            Blur();inputGuard.Unbind(input);
             if(empty!=null)EquipmentPreview.DestroyNode(empty.rectTransform);
             if(header!=null)EquipmentPreview.DestroyNode(header);
             for(int i=undo.Count-1;i>=0;i--)undo[i]();

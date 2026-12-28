@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.35 — experimental
+- Isolate recipe search typing from gameplay: block the native input path responsible for the reported Cyrillic й/physical Q autorun; don't special-case individual bindings. Advertise the keyboard capture through the native chat-focus check (also used by Core), gate player/controller input and named ZInput actions and keyboard queries. Keep raw TMP input and pointer events intact.
+- Protect the frame in which Escape, Enter or a click ends editing, preserve the current query on Escape, and release capture on close, hidden field, scene change or disposal. No gameplay key rebinding, persistent input state or Core update.
+- Fail closed for search on unsupported input signatures. Add focus-lifetime regression tests; verify actual vanilla and mod shortcuts in-game. Mods polling raw Unity input without a focus check may still need compatibility work.
+
 ## 0.1.34 — experimental
 - Add a compact Core search field with Lucide search and clear glyphs above the native recipe column, shared by List and Grid; reserve a separate header area for subsequent sorting/filter controls. Preserve the rest of the crafting panel.
 - Case- and accent-insensitive localized name matching, whitespace-separated AND terms, stable native order; filter a copy of the input to the native recipe-list UI only. Native selection, craft/upgrade and requirements remain authoritative. Keep the query across tabs and reset on close or station change.
