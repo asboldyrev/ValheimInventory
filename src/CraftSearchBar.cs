@@ -160,7 +160,7 @@ namespace ValheimInventory
             if(EventSystem.current!=null && EventSystem.current.currentSelectedGameObject==input.gameObject)
                 EventSystem.current.SetSelectedGameObject(null);
         }
-        internal void Dispose()
+        public void Dispose()
         {
             Blur();
             if(empty!=null)EquipmentPreview.DestroyNode(empty.rectTransform);
