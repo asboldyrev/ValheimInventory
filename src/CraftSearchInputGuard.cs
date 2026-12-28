@@ -20,7 +20,7 @@ namespace ValheimInventory
         private readonly TextEntryFocus focus=new TextEntryFocus();
         private readonly Action<string> log;
         private Harmony harmony;
-        private TMP_InputField field;
+        private TMP_InputField ownerField;
         private bool selected;
         internal bool Available {get;private set;}
         internal CraftSearchInputGuard(Action<string> log){this.log=log;}
@@ -28,12 +28,12 @@ namespace ValheimInventory
         {
             get
             {
-                if(field==null)return false;
-                bool eligible=field.isActiveAndEnabled && Player.m_localPlayer!=null && InventoryGui.IsVisible();
+                if(ownerField==null)return false;
+                bool eligible=ownerField.isActiveAndEnabled && Player.m_localPlayer!=null && InventoryGui.IsVisible();
                 if(!eligible)selected=false;
                 bool pending=selected && EventSystem.current!=null &&
-                    EventSystem.current.currentSelectedGameObject==field.gameObject;
-                return focus.Blocks(eligible,field.isFocused || pending,Time.frameCount);
+                    EventSystem.current.currentSelectedGameObject==ownerField.gameObject;
+                return focus.Blocks(eligible,ownerField.isFocused || pending,Time.frameCount);
             }
         }
         private static bool Recognized(MethodInfo method,Type first)
@@ -91,9 +91,9 @@ namespace ValheimInventory
         }
         internal void Bind(TMP_InputField owner)
         {
-            Unbind(field);
+            Unbind(ownerField);
             if(!Available || owner==null)return;
-            field=owner;
+            ownerField=owner;
             owner.onSelect.AddListener(OnSelect);
             owner.onDeselect.AddListener(OnLeave);
             owner.onEndEdit.AddListener(OnLeave);
@@ -102,18 +102,18 @@ namespace ValheimInventory
         private void OnLeave(string _){selected=false;focus.Leave(Time.frameCount);}
         internal void Release(TMP_InputField owner)
         {
-            if(owner!=null && owner==field)OnLeave("");
+            if(owner!=null && owner==ownerField)OnLeave("");
         }
         internal void Unbind(TMP_InputField owner)
         {
-            if(!ReferenceEquals(owner,field))return;
-            if(field!=null)
+            if(!ReferenceEquals(owner,ownerField))return;
+            if(ownerField!=null)
             {
-                field.onSelect.RemoveListener(OnSelect);
-                field.onDeselect.RemoveListener(OnLeave);
-                field.onEndEdit.RemoveListener(OnLeave);
+                ownerField.onSelect.RemoveListener(OnSelect);
+                ownerField.onDeselect.RemoveListener(OnLeave);
+                ownerField.onEndEdit.RemoveListener(OnLeave);
             }
-            field=null;selected=false;focus.Reset();
+            ownerField=null;selected=false;focus.Reset();
         }
         private static bool Blocking=>current!=null && current.Available && current.Blocks;
         private static void ChatFocus(object __instance,ref bool __result)
@@ -122,8 +122,9 @@ namespace ValheimInventory
             // capture on the local game's chat, not another Terminal.
             if(!__result && __instance is Chat chat && chat==Chat.instance && Blocking)__result=true;
         }
-        private static void GameplayInput(ref bool __result)
+        private static void GameplayInput(object __instance,ref bool __result)
         {
+            if(__instance is Player player && player!=Player.m_localPlayer)return;
             if(__result && Blocking)__result=false;
         }
         private static bool ActionInput(ref bool __result)
@@ -141,7 +142,7 @@ namespace ValheimInventory
         }
         public void Dispose()
         {
-            Unbind(field);
+            Unbind(ownerField);
             Available=false;
             if(current==this)current=null;
             harmony?.UnpatchSelf();harmony=null;
