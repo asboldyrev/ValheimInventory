@@ -27,8 +27,14 @@ namespace ValheimInventory
         private float oldListHeight,oldContentHeight,appliedListHeight,appliedContentHeight;
         private bool gridApplied;
         private RectTransform scrollContent;
+        private readonly NativeCraftSearch search;
+        private CraftSearchBar searchBar;
+        private bool searchInstalled,searchAttempted,searchOpen,searchRefresh;
+        private CraftingStation searchStation;
+        private string lastSearchText="";
+        internal bool SearchFocused=>searchBar!=null && searchBar.Focused;
 
-        internal CraftingPreview(Action<string> log) { this.log=log; }
+        internal CraftingPreview(Action<string> log) { this.log=log;search=new NativeCraftSearch(log); }
         internal bool VisualsVisible => (root!=null && root.gameObject.activeInHierarchy) || (info!=null && info.gameObject.activeInHierarchy);
         private static RectTransform Rect(object value)=>EquipmentPreview.TransformOf(value) as RectTransform;
         private static RectTransform Child(Transform parent,string name)=>parent!=null?parent.Find(name) as RectTransform:null;
@@ -216,8 +222,8 @@ namespace ValheimInventory
             return true;
         }
 
-        // The native recipe array is the authoritative order. No sorting,
-        // filtering or recreation of entries in this iteration.
+        // The native recipe array is the authoritative order. Search passes
+        // a filtered recipe input to vanilla; native rows are never recreated here.
         private List<RectTransform> CurrentRows()
         {
             var result=new List<RectTransform>();
@@ -342,6 +348,72 @@ namespace ValheimInventory
             }
             gridApplied=false;scrollContent=null;width=-1;viewportWidth=-1;
         }
+        internal void BlurSearch()=>searchBar?.Blur();
+        internal void CloseSearch()
+        {
+            if(!searchOpen)return;
+            searchRefresh|=search.Active;
+            search.Clear();
+            searchOpen=false;lastSearchText="";
+            searchBar?.Blur();
+        }
+        // A failed search component must not disable the existing skin.
+        private void RemoveSearchBar(bool refreshNative)
+        {
+            CloseSearch();
+            searchBar?.Dispose();searchBar=null;
+            if(refreshNative && searchRefresh && gui!=null && gui==InventoryGui.instance && InventoryGui.IsVisible() && Player.m_localPlayer!=null)
+            {
+                RestoreRows();
+                try{search.Refresh(gui);}catch(Exception e){log("Native recipe refresh after clearing search: "+e.Message);}
+            }
+            searchRefresh=false;
+        }
+        private bool TickSearch()
+        {
+            if(!searchInstalled){searchInstalled=true;search.Install();}
+            if(!search.Available)
+            {
+                if(searchBar!=null)RemoveSearchBar(true);
+                return false;
+            }
+            if(!searchAttempted)
+            {
+                searchAttempted=true;
+                searchBar=CraftSearchBar.TryCreate(scroll,log);
+            }
+            if(searchBar==null)return false;
+            if(!searchBar.Valid())
+            {
+                log("Recipe search header lost safe scroll bounds; restoring native list geometry.");
+                RemoveSearchBar(true);return true;
+            }
+            var station=NativeCraftSearch.Station();
+            if(!searchOpen || searchStation!=station)
+            {
+                searchRefresh|=search.Active;
+                search.Context(gui,station);searchStation=station;
+                searchOpen=true;lastSearchText="";searchBar.Reset();
+            }
+            bool canRefresh=InventorySorter.CanEditInventory(Player.m_localPlayer);
+            if(canRefresh && lastSearchText!=searchBar.Text)
+            {
+                lastSearchText=searchBar.Text;
+                searchRefresh|=search.Apply(lastSearchText);
+            }
+            bool refreshed=false;
+            if(canRefresh && searchRefresh)
+            {
+                RestoreRows();
+                bool focused=searchBar.Focused;
+                search.Refresh(gui);
+                searchRefresh=false;
+                if(focused)searchBar.Refocus();
+                if(scroll!=null){scroll.StopMovement();scroll.verticalNormalizedPosition=1;}
+                refreshed=true;
+            }
+            return refreshed;
+        }
         internal void Tick(CraftRecipeView mode)
         {
             var current=InventoryGui.instance;
@@ -351,13 +423,15 @@ namespace ValheimInventory
                 Restore();
                 if(!Attach(current)){Restore();return;}
             }
-            if(!root.gameObject.activeInHierarchy)return;
+            if(!root.gameObject.activeInHierarchy){CloseSearch();return;}
+            bool searched=TickSearch();
             var recipeRows=CurrentRows();
+            searchBar?.Update(InventorySorter.CanEditInventory(Player.m_localPlayer),search.Active && recipeRows.Count==0);
             float available=UsableWidth(recipeRows);
             bool same=Same(recipeRows);
             bool unchangedGrid=!gridApplied || (list!=null && Mathf.Abs(list.rect.height-appliedListHeight)<.1f);
-            if(same && applied==mode && (mode==CraftRecipeView.List || (unchangedGrid && Mathf.Abs(viewportWidth-available)<.1f)))return;
-            float normalized=scroll!=null?scroll.verticalNormalizedPosition:1;
+            if(!searched && same && applied==mode && (mode==CraftRecipeView.List || (unchangedGrid && Mathf.Abs(viewportWidth-available)<.1f)))return;
+            float normalized=searched?1:scroll!=null?scroll.verticalNormalizedPosition:1;
             RestoreRows();
             applied=mode;
             foreach(var r in recipeRows)if(r!=null)rows.Add(new Row(r));
@@ -399,8 +473,10 @@ namespace ValheimInventory
         internal void Restore()
         {
             RestoreRows();
+            RemoveSearchBar(true);searchAttempted=false;
             for(int i=chromeUndo.Count-1;i>=0;i--)chromeUndo[i]();
             chromeUndo.Clear();gui=null;root=null;info=null;list=null;scroll=null;
         }
+        internal void Dispose(){try{Restore();}finally{search.Dispose();}}
     }
 }

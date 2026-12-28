@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.34 — experimental
+- Add a compact Core search field with Lucide search and clear glyphs above the native recipe column, shared by List and Grid; reserve a separate header area for subsequent sorting/filter controls. Preserve the rest of the crafting panel.
+- Case- and accent-insensitive localized name matching, whitespace-separated AND terms, stable native order; filter a copy of the input to the native recipe-list UI only. Native selection, craft/upgrade and requirements remain authoritative. Keep the query across tabs and reset on close or station change.
+- Defer manual refresh during an active craft/drag, prevent local shortcut actions while typing, indicate empty results and restore unfiltered native crafting when disabled. Declutter guard retained; unknown APIs/geometry skip search.
+- Regression tests for normalization, multiple terms, empty results, original list identity and order; game runtime verification required.
+
 ## 0.1.33 — experimental
 - Remove the separate vanilla repair-button backing plate and use Core button state colors for all repair states; retain the native hammer, repair availability glow, tooltip and action.
 - Keep grid content at least viewport-height and align short grids at the top; preserve long-grid scroll position and restore ordinary list geometry.

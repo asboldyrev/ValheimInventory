@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.33";
+        public const string Version = "0.1.34";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -36,6 +36,7 @@ namespace ValheimInventory
         private ConfigEntry<bool> craftingEnabled;
         private ConfigEntry<CraftRecipeView> recipeView;
         private bool craftingFailed,declutterPresent;
+        internal bool CraftSearchFocused=>crafting!=null && crafting.SearchFocused;
         private bool ReservationBase => isActiveAndEnabled && !failed && !arrangeFailed && preview != null && arrange != null && preview.Value && arrange.Value && !ModCore.SettingsOpen;
         internal bool ReservationEnabled => ReservationBase && reserveEquipment != null && reserveEquipment.Value;
         internal bool LockReservationEnabled => isActiveAndEnabled && !failed && !ModCore.SettingsOpen && locks!=null && locks.Reserve;
@@ -155,8 +156,16 @@ namespace ValheimInventory
             try
             {
                 if(!craftingEnabled.Value || Player.m_localPlayer==null)crafting.Restore();
-                else if(!ModCore.SettingsOpen && InventoryGui.IsVisible())crafting.Tick(recipeView.Value);
-                else if(!crafting.VisualsVisible)crafting.Restore();
+                else if(InventoryGui.IsVisible())
+                {
+                    if(!ModCore.SettingsOpen)crafting.Tick(recipeView.Value);
+                    else crafting.BlurSearch();
+                }
+                else
+                {
+                    crafting.CloseSearch();
+                    if(!crafting.VisualsVisible)crafting.Restore();
+                }
                 // Do not unskin the still-visible native closing animation.
             }
             catch(Exception e)
@@ -183,7 +192,7 @@ namespace ValheimInventory
         {
             var player=Player.m_localPlayer;
             if(locks==null || !locks.Enabled || failed || !isActiveAndEnabled || view==null ||
-                !view.Active || !InventorySorter.CanEdit(player,quickSlots) || !Application.isFocused ||
+                !view.Active || !InventorySorter.CanEdit(player,quickSlots) || CraftSearchFocused || !Application.isFocused ||
                 Menu.IsVisible() || global::Console.IsVisible() || TextInput.IsVisible() ||
                 (Chat.instance!=null && Chat.instance.HasFocus())) return;
             view.ToggleHoveredLock(player,locks,preview.Value);
@@ -197,6 +206,6 @@ namespace ValheimInventory
         }
 
         private void OnDisable() { crafting?.Restore(); view?.Restore(); quickSlots?.Hide(); }
-        private void OnDestroy() { crafting?.Restore(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
+        private void OnDestroy() { crafting?.Dispose(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
     }
 }

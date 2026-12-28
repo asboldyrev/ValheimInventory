@@ -1,12 +1,12 @@
 # ValheimInventory
 
-Client-only inventory improvements. Experimental 0.1.33; requires ValheimModCore 0.2.1 or later compatible API.
+Client-only inventory improvements. Experimental 0.1.34; requires ValheimModCore 0.2.1 or later compatible API.
 
-## Crafting interface (first experimental iteration)
+## Crafting interface (experimental)
 
 Hand crafting and crafting stations share a Core-themed crafting panel. The character menu is themed if its known background is present; its original visibility and navigation are retained. The game's own recipe list, selected recipe details, resource requirements, upgrade, repair, variant and craft controls remain authoritative. Settings → Crafting provides a separate visual opt-out and a List/Grid choice (default List); Grid arranges native recipe rows into icon cards with compact names and native quality/durability indicators. The native scroll view is retained; short grids start at the top without adding empty cards. The crafting preview is disabled when Declutter is detected, without affecting inventory features. Disable Declutter for testing this iteration.
 
-Search, sorting and filtering are deliberately not included yet. Declutter's capabilities are a functional reference only: future design should support live localized/accent-insensitive search, composable sorting (name, category, craftable first, progression), category/subcategory and biome filters, optional group headers, and station-specific preferences; use an original interface and cover modded recipes without copying Declutter code or UI. Reference: https://thunderstore.io/c/valheim/p/bazilisx/Declutter/.
+Live search is available above the recipe column in both List and Grid modes. Enter any part of the localized output name; multiple space-separated terms all have to match, regardless of case or accents (including ё/е). The clear icon restores the native list. The query stays when switching Create/Upgrade tabs and resets on closing inventory or changing stations. Empty results use the native empty-selection behavior. The game builds its own filtered rows from a copied input list; original recipe discovery and crafting mechanics are unchanged, and unknown localized names are retained. The toolbar uses Core input styling and Lucide search/clear icons; it reserves height only in the recipe column, leaving station controls and details untouched. Unsupported list APIs or scroll geometry safely skip search. Sorting and category/biome/craftability filtering are not included yet. Declutter's capabilities are a functional reference only: future design should support live localized/accent-insensitive search, composable sorting (name, category, craftable first, progression), category/subcategory and biome filters, optional group headers, and station-specific preferences; use an original interface and cover modded recipes without copying Declutter code or UI. Reference: https://thunderstore.io/c/valheim/p/bazilisx/Declutter/.
 
 ## Unified inventory window
 

@@ -18,6 +18,7 @@
     <Compile Include="../../src/InventoryWindowLayout.cs" Link="InventoryWindowLayout.cs" />
     <Compile Include="../../src/ContainerWindowLayout.cs" Link="ContainerWindowLayout.cs" />
     <Compile Include="../../src/ContainerActionPolicy.cs" Link="ContainerActionPolicy.cs" />
+    <Compile Include="../../src/CraftRecipeSearch.cs" Link="CraftRecipeSearch.cs" />
     <Compile Include="../../src/CraftRecipeLayout.cs" Link="CraftRecipeLayout.cs" />
   </ItemGroup>
 </Project>

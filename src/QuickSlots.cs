@@ -131,6 +131,7 @@ namespace ValheimInventory
 
         private void Press(int slot)
         {
+            if(plugin.CraftSearchFocused)return;
             if (!Active(slot)) return;
             try
             {

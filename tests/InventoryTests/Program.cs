@@ -941,6 +941,20 @@ foreach(int count in new[]{0,1,5,17,23,100})
 }
 Console.WriteLine("Crafting recipe grid layout tests passed.");
 
+Check(CraftSearchText.Matches("Железный топор",CraftSearchText.Terms("  ТОП  желез  ")),"Localized multiple terms in either order");
+Check(CraftSearchText.Matches("Мёд",CraftSearchText.Terms("мед")),"Cyrillic yo and e");
+Check(CraftSearchText.Matches("Schöne Äxte",CraftSearchText.Terms("schone ax")),"German combining accents");
+Check(CraftSearchText.Matches("Cafe\u0301",CraftSearchText.Terms("CAFÉ")),"Precomposed and decomposed form");
+Check(!CraftSearchText.Matches("Iron axe",CraftSearchText.Terms("iron bow")),"Every term must match");
+Check(CraftSearchText.Same(CraftSearchText.Terms("  WOOD "),CraftSearchText.Terms("wood")),"Equivalent queries need no rebuild");
+var craftSearchOriginal=new List<string>{"Wood arrow","Iron axe","Iron arrow","Bow",null};
+var craftSearchResult=CraftSearchText.Filter(craftSearchOriginal,CraftSearchText.Terms("ARROW"),n=>n);
+Check(craftSearchResult.Count==3 && craftSearchResult[0]=="Wood arrow" && craftSearchResult[1]=="Iron arrow" && craftSearchResult[2]==null,"Stable match order and unknown metadata fallback");
+Check(craftSearchOriginal.Count==5 && craftSearchOriginal[1]=="Iron axe","Filtering does not mutate native input");
+Check(ReferenceEquals(craftSearchOriginal,CraftSearchText.Filter(craftSearchOriginal,CraftSearchText.Terms("  "),n=>n)),"Whitespace query preserves native input");
+Check(CraftSearchText.Filter(new List<string>{"Wood","Stone"},CraftSearchText.Terms("zzz"),n=>n).Count==0,"No matches produces empty native input");
+Console.WriteLine("Crafting recipe text matching and non-mutating filter tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }
