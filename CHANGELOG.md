@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.38 (experimental)
+- Persistent global recipe sorting in Core settings, with per-station local overrides and a G/L toggle. Local choices survive switching back to global.
+
 ## 0.1.37 — experimental
 - Refresh the native unfiltered recipe panel once after the search/sort header has reserved viewport space on initial opening, reopening and station changes. Addresses the reported Oat Milk recipe missing in List mode until searching. Use the same native refresh path as search, force layout before/after, reset scroll to top, defer during crafting/dragging and coalesce an immediate search with initialization. Include diagnostic native row counts/content height when changed and lifecycle regression tests. No recipe eligibility changes.
 

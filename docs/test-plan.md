@@ -116,3 +116,9 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 ## Recipe opening refresh 0.1.37
 - Regression: with Oat Milk known, open Mead Ketill in List mode with an empty query and all sort toggles off. Scroll through the initial list without typing; Oat Milk and the final row must be reachable. Close and reopen the same station several times, including rapid reopen during animation; compare to the list after searching for Oat Milk and clearing the query. Verify Grid mode and other long/short station lists. If still missing, record opening native row-count/content-height diagnostic in BepInEx log and whether scrolling reaches the last row.
 - Switch between station types and hand crafting; open/close during a pending refresh, type immediately on opening, switch tabs, change List/Grid, craft and drag items. Check selection and ingredients are native, no repeating native rebuild/scroll-reset while staying open, no query persists across contexts, and no refresh interrupts an active craft/drag. Repeat with sorting toggles enabled and with different UI scales.
+
+## 0.1.38
+- Configure global flags; verify all new station types inherit them.
+- Switch a station to local; verify initial copy, independent changes, same type at another base, and persistence after restart.
+- Switch back to global, change global flags, then restore local; verify saved local flags.
+- Verify hand crafting, list/grid, search, upgrades and narrow recipe headers.

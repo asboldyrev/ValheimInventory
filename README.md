@@ -62,3 +62,5 @@ CI tests pure ordering and compiles DLL. Runtime behavior needs in-game validati
 Build with .NET 8 and Core at 7da3eec3c038f7e6332f8f7e0ba35b85ec2a7f5c.
 
 For drag issues, send BepInEx lines containing `Equipment drag`. The log includes callback signatures, relevant decisions and native right-click requests. The game runtime still needs validation.
+
+Recipe sorting: configure global criteria in Core settings. The G/L button selects global or local sorting for each station type (including hand crafting). Local choices are retained when switching back to global.

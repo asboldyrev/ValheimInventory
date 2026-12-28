@@ -23,6 +23,10 @@ namespace ValheimInventory
         private TextMeshProUGUI hint,empty,sortHint;
         private RectTransform sortTip;
         private readonly Action<CraftRecipeSort> toggle;
+        private readonly Action toggleMode;
+        private Button modeButton;
+        private TextMeshProUGUI modeLabel;
+        private bool localMode;
         private readonly Button[] sortButtons=new Button[4];
         private readonly Image[] sortGlyphs=new Image[4];
         private static readonly CraftRecipeSort[] SortFlags={CraftRecipeSort.Name,CraftRecipeSort.Type,CraftRecipeSort.Level,CraftRecipeSort.CraftableFirst};
@@ -34,7 +38,7 @@ namespace ValheimInventory
         private string language;
         internal string Text=>input!=null?input.text:"";
         internal bool Focused=>input!=null && input.isFocused;
-        private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle){this.scroll=scroll;this.inputGuard=inputGuard;this.toggle=toggle;}
+        private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode){this.scroll=scroll;this.inputGuard=inputGuard;this.toggle=toggle;this.toggleMode=toggleMode;}
         private static Rect Bounds(RectTransform r,RectTransform host)
         {
             var corners=new Vector3[4];r.GetWorldCorners(corners);
@@ -62,10 +66,10 @@ namespace ValheimInventory
             r.position+=before-r.TransformPoint(new Vector3(0,r.rect.yMin,0));
             return true;
         }
-        internal static CraftSearchBar TryCreate(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action<string> log)
+        internal static CraftSearchBar TryCreate(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action<string> log)
         {
             if(scroll==null || scroll.content==null || inputGuard==null || !inputGuard.Available)return null;
-            var bar=new CraftSearchBar(scroll,inputGuard,toggle);
+            var bar=new CraftSearchBar(scroll,inputGuard,toggle,toggleMode);
             try
             {
                 if(bar.Build()){inputGuard.Bind(bar.input);return bar;}
@@ -80,7 +84,7 @@ namespace ValheimInventory
             host=outer!=null?outer.parent as RectTransform:null;
             if(host==null || Managed(outer))return false;
             var original=Bounds(outer,host);
-            if(original.width<100 || original.height<HeaderHeight+Gap+60)return false;
+            if(original.width<130 || original.height<HeaderHeight+Gap+60)return false;
             if(!Trim(outer,HeaderHeight+Gap))return false;
             Canvas.ForceUpdateCanvases();
             var view=scroll.viewport??outer;
@@ -147,13 +151,21 @@ namespace ValheimInventory
                 hover.Changed=on=>{if(on)hovered=index;else if(hovered==index)hovered=-1;};
                 sortButtons[i]=button;sortGlyphs[i]=glyph;
             }
+            modeButton=ModCore.UI.Button(header,"",()=>toggleMode());
+            var modeRect=(RectTransform)modeButton.transform;
+            Ui.Place(modeRect,new Vector2(0,1),new Vector2(0,1),104,-(BarHeight+Gap),26,SortHeight);
+            var modeNav=modeButton.navigation;modeNav.mode=UnityEngine.UI.Navigation.Mode.None;modeButton.navigation=modeNav;
+            modeLabel=ModCore.UI.Text(modeRect,"G",TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
+            modeLabel.raycastTarget=false;Ui.Stretch(modeLabel.rectTransform,0,0,0,0);
+            var modeHover=modeButton.gameObject.AddComponent<SortButtonHover>();
+            modeHover.Changed=on=>{if(on)hovered=4;else if(hovered==4)hovered=-1;};
             sortTip=InventoryCellSkin.OpaqueWindow(header,"ValheimInventory.RecipeSortTooltip");
             sortTip.GetComponent<Image>().raycastTarget=false;
             sortHint=ModCore.UI.Text(sortTip,"",TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
             sortHint.raycastTarget=false;Ui.Stretch(sortHint.rectTransform,4,0,4,0);
             sortTip.gameObject.SetActive(false);
         }
-        private static string SortHelp(int index)
+        private string SortHelp(int index)
         {
             switch(index)
             {
@@ -161,23 +173,29 @@ namespace ValheimInventory
                 case 1:return ModCore.Translate("By item type","По типу предмета","Nach Gegenstandstyp");
                 case 2:return ModCore.Translate("By required station level","По требуемому уровню станции","Nach benötigter Stationsstufe");
                 case 3:return ModCore.Translate("Craftable first","Доступные для создания сначала","Herstellbare zuerst");
+                case 4:return localMode?ModCore.Translate("Local sorting; click for global","Локальная сортировка; переключить на глобальную","Lokal; zu global wechseln"):ModCore.Translate("Global sorting; click for local","Глобальная сортировка; переключить на локальную","Global; zu lokal wechseln");
                 default:return "";
             }
         }
-        private void UpdateSortTools(bool enabled,CraftRecipeSort flags)
+        private void UpdateSortTools(bool enabled,CraftRecipeSort flags,bool local,bool known)
         {
-            if(displayedSort!=flags || displayedEnabled!=enabled)
+            modeButton.interactable=enabled && known;
+            modeLabel.text=local?"L":"G";
+            modeLabel.color=ModCore.UI.C(local?Tone.Accent:Tone.Ink);
+            localMode=local;
+            bool editable=enabled && local;
+            if(displayedSort!=flags || displayedEnabled!=editable)
             {
-                displayedSort=flags;displayedEnabled=enabled;
+                displayedSort=flags;displayedEnabled=editable;
                 for(int i=0;i<SortFlags.Length;i++)
                 {
                     bool active=(flags&SortFlags[i])!=0;
-                    var button=sortButtons[i];button.interactable=enabled;
+                    var button=sortButtons[i];button.interactable=editable;
                     var c=button.colors;
                     c.normalColor=active?Color.Lerp(Color.white,ModCore.UI.C(Tone.Accent),.55f):Color.white;
                     c.selectedColor=c.normalColor;
                     button.colors=c;
-                    sortGlyphs[i].color=ModCore.UI.C(!enabled?Tone.Muted:active?Tone.Accent:Tone.Ink);
+                    sortGlyphs[i].color=ModCore.UI.C(active?Tone.Accent:editable?Tone.Ink:Tone.Muted);
                 }
             }
             bool show=hovered>=0 && enabled;
@@ -201,14 +219,14 @@ namespace ValheimInventory
             if(header==null || outer==null || host==null)return false;
             var b=Bounds(outer,host);
             var view=scroll.viewport??outer;
-            return b.width>=100 && b.height>=50 && Bounds(view,host).yMax<=b.yMax+.8f;
+            return b.width>=130 && b.height>=50 && Bounds(view,host).yMax<=b.yMax+.8f;
         }
-        internal void Update(bool enabled,bool noResults,CraftRecipeSort flags)
+        internal void Update(bool enabled,bool noResults,CraftRecipeSort flags,bool local=false,bool known=true)
         {
             var b=Bounds(outer,host);
             Ui.Place(header,new Vector2(0,1),new Vector2(0,1),b.xMin-host.rect.xMin,
                 b.yMax-host.rect.yMax+HeaderHeight+Gap,b.width,HeaderHeight);
-            UpdateSortTools(enabled,flags);
+            UpdateSortTools(enabled,flags,local,known);
             if(input.interactable!=enabled)
             {
                 if(!enabled)Blur();

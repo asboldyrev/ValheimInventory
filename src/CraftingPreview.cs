@@ -35,6 +35,21 @@ namespace ValheimInventory
         private CraftingStation searchStation;
         private string lastSearchText="";
         private CraftRecipeSort sortFlags, cachedFlags, appliedFlags;
+        private readonly CraftSortPreferences sortPreferences;
+        private string sortStationKey;
+        private static string StationKey(CraftingStation station)
+        {
+            if(station==null)return "Hand";
+            var name=Read(station,"m_name") as string;
+            if(string.IsNullOrEmpty(name))return null;
+            return "Station-"+BitConverter.ToString(System.Text.Encoding.UTF8.GetBytes(name));
+        }
+        private void ToggleSortMode()
+        {
+            if(!InventorySorter.CanEditInventory(Player.m_localPlayer))return;
+            sortPreferences.ToggleMode(sortStationKey);
+            nextSortCheck=0;
+        }
         private List<RectTransform> nativeOrder=new List<RectTransform>(),visualOrder=new List<RectTransform>();
         private float nextSortCheck;
         private bool sortMetadataWarning;
@@ -43,12 +58,12 @@ namespace ValheimInventory
         private void ToggleSort(CraftRecipeSort flag)
         {
             if(!InventorySorter.CanEditInventory(Player.m_localPlayer))return;
-            sortFlags^=flag;
+            sortPreferences.Toggle(sortStationKey,flag);
             nextSortCheck=0;
         }
         internal bool SearchFocused=>searchBar!=null && searchBar.Focused;
 
-        internal CraftingPreview(Action<string> log) { this.log=log;search=new NativeCraftSearch(log);inputGuard=new CraftSearchInputGuard(log); }
+        internal CraftingPreview(Action<string> log,CraftSortPreferences sortPreferences) { this.sortPreferences=sortPreferences;this.log=log;search=new NativeCraftSearch(log);inputGuard=new CraftSearchInputGuard(log); }
         internal bool VisualsVisible => (root!=null && root.gameObject.activeInHierarchy) || (info!=null && info.gameObject.activeInHierarchy);
         private static RectTransform Rect(object value)=>EquipmentPreview.TransformOf(value) as RectTransform;
         private static RectTransform Child(Transform parent,string name)=>parent!=null?parent.Find(name) as RectTransform:null;
@@ -451,7 +466,7 @@ namespace ValheimInventory
             if(!searchAttempted)
             {
                 searchAttempted=true;
-                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,ToggleSort,log);
+                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,ToggleSort,ToggleSortMode,log);
             }
             if(searchBar==null)return false;
             if(!searchBar.Valid())
@@ -460,6 +475,8 @@ namespace ValheimInventory
                 RemoveSearchBar(true);return true;
             }
             var station=NativeCraftSearch.Station();
+            sortStationKey=StationKey(station);
+            sortFlags=sortPreferences.Effective(sortStationKey);
             if(refreshState.Enter(searchStation!=station,Time.frameCount,search.Active))
             {
                 search.Context(gui,station);searchStation=station;
@@ -511,7 +528,7 @@ namespace ValheimInventory
             bool searched=TickSearch();
             var native=CurrentRows(out var data);
             bool enabled=InventorySorter.CanEditInventory(Player.m_localPlayer);
-            searchBar?.Update(enabled,search.Active && native.Count==0,sortFlags);
+            searchBar?.Update(enabled,search.Active && native.Count==0,sortFlags,sortPreferences.Local(sortStationKey),sortStationKey!=null);
             var recipeRows=SortedRows(native,data,enabled);
             bool manuallySorted=appliedFlags!=sortFlags;
             float available=UsableWidth(recipeRows);
