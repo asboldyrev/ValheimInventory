@@ -122,3 +122,7 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 - Switch a station to local; verify initial copy, independent changes, same type at another base, and persistence after restart.
 - Switch back to global, change global flags, then restore local; verify saved local flags.
 - Verify hand crafting, list/grid, search, upgrades and narrow recipe headers.
+
+## 0.1.39
+- Hover each sorting button and G/L in both List and Grid, including the long Russian global/local hint. Background must be opaque and contain all wrapped lines; tooltip must cover list rows, scrollbar and details, never the reverse.
+- Repeat at different UI scales and screen resolutions; check tooltip placement remains within the screen. Move across adjacent controls, close inventory, switch stations or open mod settings with a visible hint; no stale tooltip or blocked clicks. Verify sorting behavior remains unchanged.

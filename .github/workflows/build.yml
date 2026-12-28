@@ -22,9 +22,12 @@ jobs:
       - run: dotnet restore src/ValheimInventory.csproj --configfile src/NuGet.Config -p:CoreRoot="${{ github.workspace }}/_core"
       - run: dotnet build src/ValheimInventory.csproj -c Release --no-restore -p:CoreRoot="${{ github.workspace }}/_core"
       - run: python3 package_mod.py
+      - id: version
+        run: |
+          python3 -c 'import json; print("version=" + json.load(open("manifest.json"))["version_number"])' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: ValheimInventory-0.1.37
+          name: ValheimInventory-${{ steps.version.outputs.version }}
           path: |
             src/bin/Release/net462/ValheimInventory.dll
             README.md
@@ -33,6 +36,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: ValheimInventory-0.1.37-Thunderstore
+          name: ValheimInventory-${{ steps.version.outputs.version }}-Thunderstore
           path: dist/*.zip
           if-no-files-found: error

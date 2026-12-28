@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.39 (experimental)
+- Move crafting sort tooltips onto a non-interactive root-canvas overlay above recipe rows and details. Measure wrapped text, size the opaque background accordingly, and clamp to screen bounds. Hide on closing, settings, station changes and disposal.
+- Derive CI artifact names from the manifest version.
+
 ## 0.1.38 (experimental)
 - Persistent global recipe sorting in Core settings, with per-station local overrides and a G/L toggle. Local choices survive switching back to global.
 

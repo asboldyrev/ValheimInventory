@@ -21,7 +21,11 @@ namespace ValheimInventory
         private TMP_InputField input;
         private Button clear;
         private TextMeshProUGUI hint,empty,sortHint;
-        private RectTransform sortTip;
+        private RectTransform sortTip,tipHost;
+        private Canvas tipCanvas;
+        private string measuredHelp;
+        private float measuredMaxWidth,measuredWidth,measuredHeight;
+        private const float TipHorizontalPadding=7,TipVerticalPadding=5,TipGap=3;
         private readonly Action<CraftRecipeSort> toggle;
         private readonly Action toggleMode;
         private Button modeButton;
@@ -159,11 +163,27 @@ namespace ValheimInventory
             modeLabel.raycastTarget=false;Ui.Stretch(modeLabel.rectTransform,0,0,0,0);
             var modeHover=modeButton.gameObject.AddComponent<SortButtonHover>();
             modeHover.Changed=on=>{if(on)hovered=4;else if(hovered==4)hovered=-1;};
-            sortTip=InventoryCellSkin.OpaqueWindow(header,"ValheimInventory.RecipeSortTooltip");
-            sortTip.GetComponent<Image>().raycastTarget=false;
-            sortHint=ModCore.UI.Text(sortTip,"",TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
-            sortHint.raycastTarget=false;Ui.Stretch(sortHint.rectTransform,4,0,4,0);
+            // A child of the header can be clipped or drawn under the native
+            // recipe details. Put this non-interactive overlay at canvas level.
+            var nativeCanvas=header.GetComponentInParent<Canvas>();
+            var rootCanvas=nativeCanvas!=null?nativeCanvas.rootCanvas:null;
+            tipHost=rootCanvas!=null?rootCanvas.transform as RectTransform:null;
+            if(tipHost==null)return;
+            sortTip=InventoryCellSkin.OpaqueWindow(tipHost,"ValheimInventory.RecipeSortTooltip");
             sortTip.gameObject.SetActive(false);
+            tipCanvas=sortTip.gameObject.AddComponent<Canvas>();
+            tipCanvas.overrideSorting=true;
+            tipCanvas.sortingLayerID=rootCanvas.sortingLayerID;
+            tipCanvas.sortingOrder=rootCanvas.sortingOrder;
+            var group=sortTip.gameObject.AddComponent<CanvasGroup>();
+            group.interactable=false;group.blocksRaycasts=false;
+            sortHint=ModCore.UI.Text(sortTip,"",TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
+            sortHint.enableAutoSizing=false;
+            sortHint.enableWordWrapping=true;
+            sortHint.overflowMode=TextOverflowModes.Overflow;
+            sortHint.margin=Vector4.zero;
+            Ui.Stretch(sortHint.rectTransform,TipHorizontalPadding,TipVerticalPadding,TipHorizontalPadding,TipVerticalPadding);
+            foreach(var graphic in sortTip.GetComponentsInChildren<Graphic>(true))graphic.raycastTarget=false;
         }
         private string SortHelp(int index)
         {
@@ -198,15 +218,58 @@ namespace ValheimInventory
                     sortGlyphs[i].color=ModCore.UI.C(active?Tone.Accent:editable?Tone.Ink:Tone.Muted);
                 }
             }
-            bool show=hovered>=0 && enabled;
-            sortTip.gameObject.SetActive(show);
-            if(show)
+            if(hovered>=0 && enabled && header.gameObject.activeInHierarchy)
+                ShowTooltip();
+            else HideTooltip();
+        }
+        private void HideTooltip()
+        {
+            if(sortTip!=null)sortTip.gameObject.SetActive(false);
+        }
+        private void ShowTooltip()
+        {
+            if(sortTip==null || tipHost==null || sortHint==null)return;
+            var bounds=tipHost.rect;
+            // Keep the text and padding at the same effective UI scale as the
+            // toolbar even if the native panel uses a scaled parent.
+            float scale=Mathf.Abs(tipHost.InverseTransformVector(header.TransformVector(Vector3.up)).y);
+            if(scale<.001f || bounds.width<20 || bounds.height<20){HideTooltip();return;}
+            string help=SortHelp(hovered);
+            if(sortHint.text!=help)sortHint.text=help;
+            float maxWidth=Mathf.Min(270,(bounds.width-2*TipGap)/scale);
+            if(maxWidth<=2*TipHorizontalPadding){HideTooltip();return;}
+            if(measuredHelp!=help || Mathf.Abs(measuredMaxWidth-maxWidth)>.01f)
             {
-                string help=SortHelp(hovered);
-                if(sortHint.text!=help)sortHint.text=help;
-                float w=Mathf.Clamp(sortHint.GetPreferredValues(help).x+14,100,270);
-                Ui.Place(sortTip,new Vector2(0,1),new Vector2(0,1),0,-(HeaderHeight+2),w,23);
+                measuredHelp=help;measuredMaxWidth=maxWidth;
+                measuredWidth=Mathf.Clamp(Mathf.Ceil(sortHint.GetPreferredValues(help).x)+2*TipHorizontalPadding,
+                    Mathf.Min(100,maxWidth),maxWidth);
+                measuredHeight=Mathf.Max(23,Mathf.Ceil(sortHint.GetPreferredValues(help,measuredWidth-2*TipHorizontalPadding,float.PositiveInfinity).y)+2*TipVerticalPadding);
+            }
+            float w=measuredWidth,h=measuredHeight;
+            var button=hovered==SortFlags.Length?modeButton:sortButtons[hovered];
+            var anchor=Bounds((RectTransform)button.transform,tipHost);
+            float scaledW=w*scale,scaledH=h*scale;
+            if(scaledH>bounds.height-2*TipGap){HideTooltip();return;}
+            float left=Mathf.Clamp(anchor.xMin,bounds.xMin+TipGap,bounds.xMax-TipGap-scaledW);
+            float top=anchor.yMin-TipGap*scale;
+            if(top-scaledH<bounds.yMin+TipGap)top=anchor.yMax+TipGap*scale+scaledH;
+            top=Mathf.Clamp(top,bounds.yMin+TipGap+scaledH,bounds.yMax-TipGap);
+            sortTip.anchorMin=sortTip.anchorMax=new Vector2(0,1);
+            sortTip.pivot=new Vector2(0,1);
+            sortTip.sizeDelta=new Vector2(w,h);
+            sortTip.anchoredPosition3D=new Vector3(left-bounds.xMin,top-bounds.yMax,0);
+            sortTip.localScale=new Vector3(scale,scale,1);
+            if(!sortTip.gameObject.activeSelf)
+            {
+                // Outrank any already-active nested canvases on the root
+                // sorting layer as well as ordinary sibling graphics.
+                int order=tipHost.GetComponent<Canvas>().sortingOrder;
+                foreach(var canvas in tipHost.GetComponentsInChildren<Canvas>(false))
+                    if(canvas!=tipCanvas && canvas.isActiveAndEnabled && canvas.sortingLayerID==tipCanvas.sortingLayerID)
+                        order=Mathf.Max(order,canvas.sortingOrder);
+                tipCanvas.sortingOrder=Mathf.Min(32767,order+1);
                 sortTip.SetAsLastSibling();
+                sortTip.gameObject.SetActive(true);
             }
         }
         private Image Glyph(Transform parent,int index)
@@ -243,7 +306,7 @@ namespace ValheimInventory
                 if(empty!=null)empty.text=ModCore.Translate("No matching recipes","Рецепты не найдены","Keine passenden Rezepte");
             }
         }
-        internal void Reset(){if(input!=null)input.SetTextWithoutNotify("");}
+        internal void Reset(){hovered=-1;HideTooltip();if(input!=null)input.SetTextWithoutNotify("");}
         internal void Refocus()
         {
             if(input!=null && input.interactable && !input.isFocused)
@@ -251,6 +314,7 @@ namespace ValheimInventory
         }
         internal void Blur()
         {
+            hovered=-1;HideTooltip();
             if(input==null)return;
             if(input.isFocused)input.DeactivateInputField();
             if(EventSystem.current!=null && EventSystem.current.currentSelectedGameObject==input.gameObject)
@@ -261,6 +325,7 @@ namespace ValheimInventory
         {
             Blur();inputGuard.Unbind(input);
             if(empty!=null)EquipmentPreview.DestroyNode(empty.rectTransform);
+            if(sortTip!=null)EquipmentPreview.DestroyNode(sortTip);
             if(header!=null)EquipmentPreview.DestroyNode(header);
             for(int i=undo.Count-1;i>=0;i--)undo[i]();
             undo.Clear();icons.Dispose();

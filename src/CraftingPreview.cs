@@ -434,10 +434,10 @@ namespace ValheimInventory
         internal void BlurSearch()=>searchBar?.Blur();
         internal void CloseSearch()
         {
+            searchBar?.Blur();
             if(!refreshState.Close(search.Active))return;
             search.Clear();
             lastSearchText="";
-            searchBar?.Blur();
         }
         // A failed search component must not disable the existing skin.
         private void RemoveSearchBar(bool refreshNative)
