@@ -30,6 +30,8 @@ namespace ValheimInventory
         private readonly NativeCraftSearch search;
         private readonly CraftSearchInputGuard inputGuard;
         private CraftSearchBar searchBar;
+        private CraftFilterBar filterBar;
+        private bool filterAttempted;
         private bool searchInstalled,searchAttempted;
         private readonly CraftRefreshState refreshState=new CraftRefreshState();
         private CraftingStation searchStation;
@@ -431,18 +433,24 @@ namespace ValheimInventory
             }
             gridApplied=false;scrollContent=null;width=-1;viewportWidth=-1;
         }
-        internal void BlurSearch()=>searchBar?.Blur();
+        internal void BlurSearch(){filterBar?.ClosePopup();searchBar?.Blur();}
         internal void CloseSearch()
         {
-            searchBar?.Blur();
+            BlurSearch();
             if(!refreshState.Close(search.Active))return;
             search.Clear();
             lastSearchText="";
+        }
+        private void RemoveFilterBar()
+        {
+            filterBar?.Dispose();filterBar=null;
+            refreshState.QueryChanged(search.DisableFilters());
         }
         // A failed search component must not disable the existing skin.
         private void RemoveSearchBar(bool refreshNative)
         {
             CloseSearch();
+            RemoveFilterBar();
             searchBar?.Dispose();searchBar=null;
             if(refreshNative && refreshState.NeedsNativeRestore && gui!=null && gui==InventoryGui.instance && InventoryGui.IsVisible() && Player.m_localPlayer!=null)
             {
@@ -474,13 +482,23 @@ namespace ValheimInventory
                 log("Recipe search header lost safe scroll bounds; restoring native list geometry.");
                 RemoveSearchBar(true);return true;
             }
+            if(!filterAttempted)
+            {
+                filterAttempted=true;
+                if(search.EnableFilters())
+                {
+                    filterBar=CraftFilterBar.TryCreate(gui,root,searchBar,search,()=>refreshState.QueryChanged(true),log);
+                    if(filterBar==null)search.DisableFilters();
+                }
+            }
+            if(filterBar!=null && !search.FiltersAvailable)RemoveFilterBar();
             var station=NativeCraftSearch.Station();
             sortStationKey=StationKey(station);
             sortFlags=sortPreferences.Effective(sortStationKey);
             if(refreshState.Enter(searchStation!=station,Time.frameCount,search.Active))
             {
                 search.Context(gui,station);searchStation=station;
-                lastSearchText="";searchBar.Reset();
+                lastSearchText="";filterBar?.ClosePopup();searchBar.Reset();
             }
             bool canRefresh=InventorySorter.CanEditInventory(Player.m_localPlayer);
             if(canRefresh && lastSearchText!=searchBar.Text)
@@ -528,6 +546,15 @@ namespace ValheimInventory
             bool searched=TickSearch();
             var native=CurrentRows(out var data);
             bool enabled=InventorySorter.CanEditInventory(Player.m_localPlayer);
+            if(filterBar!=null)
+            {
+                try
+                {
+                    if(!search.FiltersAvailable || !filterBar.Update(enabled))
+                    {log("Recipe filter toolbar lost safe details geometry; restoring native details.");RemoveFilterBar();}
+                }
+                catch(Exception e){log("Recipe filter toolbar disabled: "+e.Message);RemoveFilterBar();}
+            }
             searchBar?.Update(enabled,search.Active && native.Count==0,sortFlags,sortPreferences.Local(sortStationKey),sortStationKey!=null);
             var recipeRows=SortedRows(native,data,enabled);
             bool manuallySorted=appliedFlags!=sortFlags;
@@ -594,7 +621,7 @@ namespace ValheimInventory
         internal void Restore()
         {
             RestoreRows();
-            RemoveSearchBar(true);searchAttempted=false;
+            RemoveSearchBar(true);searchAttempted=false;filterAttempted=false;
             for(int i=chromeUndo.Count-1;i>=0;i--)chromeUndo[i]();
             chromeUndo.Clear();gui=null;root=null;info=null;list=null;scroll=null;
             nativeOrder=new List<RectTransform>();visualOrder=new List<RectTransform>();cachedFlags=CraftRecipeSort.None;nextSortCheck=0;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.40 (experimental)
+- Add separate compact category and biome filter rows above recipe details, without reducing recipe-list width. Native details use a shorter vertical area; unsupported geometry skips filters safely.
+- Station-dependent categories and subcategories, all nine biomes including Ocean, plus unknown classification. Combine with search and sorting in List/Grid.
+- Native recipes are filtered on a copied input; options derive from the complete native list. Temporary filters reset on close or station change.
+- Import factual item classification data from MIT-licensed Declutter (Valheim Wiki) and infer missing categories/biomes from native metadata; add original Lucide filter icons and regression tests.
+
 ## 0.1.39 (experimental)
 - Move crafting sort tooltips onto a non-interactive root-canvas overlay above recipe rows and details. Measure wrapped text, size the opaque background accordingly, and clamp to screen bounds. Hide on closing, settings, station changes and disposal.
 - Derive CI artifact names from the manifest version.

@@ -4,11 +4,13 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>ValheimInventory</AssemblyName>
     <RootNamespace>ValheimInventory</RootNamespace>
-    <Version>0.1.39</Version>
+    <Version>0.1.40</Version>
     <CoreRoot Condition="'$(CoreRoot)' == ''">../../ValheimModCore</CoreRoot>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../assets/recipe-classification.tsv" LogicalName="ValheimInventory.RecipeFacts" />
+    <EmbeddedResource Include="../assets/craft-filter-icons.b64" LogicalName="ValheimInventory.FilterIcons" />
     <ProjectReference Include="$(CoreRoot)/src/ValheimModCore.csproj" Private="false" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Pfhoenix.Valheim.ModProjectReferences" Version="1.0.26" PrivateAssets="all" />

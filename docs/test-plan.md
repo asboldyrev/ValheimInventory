@@ -126,3 +126,8 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 ## 0.1.39
 - Hover each sorting button and G/L in both List and Grid, including the long Russian global/local hint. Background must be opaque and contain all wrapped lines; tooltip must cover list rows, scrollbar and details, never the reverse.
 - Repeat at different UI scales and screen resolutions; check tooltip placement remains within the screen. Move across adjacent controls, close inventory, switch stations or open mod settings with a visible hint; no stale tooltip or blocked clicks. Verify sorting behavior remains unchanged.
+
+## 0.1.40
+- In List/Grid, open workbench, forge, Galdr table, cauldron, food prep table and Mead Ketill; check rows aligned to search/sort, unchanged recipe list width, complete details header, scroll/description, requirements and native craft/upgrade button. Verify hand crafting, all resolutions/UI scales and variant controls. If toolbar is absent, capture BepInEx Recipe filters geometry diagnostics.
+- Toggle each available type and biome; combine several within each dimension, then combine with localized search and sorting (global/local). Check all-off shows full native list, empty results and clear, unknown biome and known Ocean, Oat Milk, raw foods and mead bases, dual-class woodcutting axes. Options must not disappear as a result of filtering.
+- Open weapon/armor/material subcategory menus; select one, multiple, all/reset and close by outside click; confirm panel overlays native details, cannot block unrelated controls when closed. Verify tooltips, switching tabs and stations, closing/reopening and settings, no permanent hidden recipes or stale UI. Craft/upgrade selected recipes and confirm native requirements/selection.

@@ -1036,6 +1036,48 @@ craftRefresh.Reset();
 Check(!craftRefresh.Ready(true,213) && !craftRefresh.NeedsNativeRestore,"Disposal clears all pending requests");
 Console.WriteLine("Recipe opening and search refresh lifecycle tests passed.");
 
+// Recipe filters use positive OR/AND selection and retain all source recipes
+// until the player explicitly chooses a dimension.
+var recipeFilters=new CraftFilterSelection();
+var axeFacet=new CraftFilterFacet(CraftFilterBiome.Swamp,CraftFilterGroup.Weapons,"Axes",true);
+var swordFacet=new CraftFilterFacet(CraftFilterBiome.Swamp,CraftFilterGroup.Weapons,"Swords");
+var armorFacet=new CraftFilterFacet(CraftFilterBiome.Mountains,CraftFilterGroup.Armor,"Chest");
+var unknownFacet=new CraftFilterFacet(CraftFilterBiome.Unknown,CraftFilterGroup.Materials,"Materials");
+Check(recipeFilters.Matches(axeFacet)&&recipeFilters.Matches(unknownFacet),"No filters means all recipes");
+recipeFilters.ToggleGroup(CraftFilterGroup.Tools);
+Check(recipeFilters.Matches(axeFacet)&&!recipeFilters.Matches(swordFacet),"Woodcutting axes may match tools");
+recipeFilters.ToggleGroup(CraftFilterGroup.Armor);
+Check(recipeFilters.Matches(armorFacet)&&recipeFilters.Matches(axeFacet),"Category OR");
+recipeFilters.ToggleBiome(CraftFilterBiome.Swamp);
+Check(recipeFilters.Matches(axeFacet)&&!recipeFilters.Matches(armorFacet),"Category AND biome");
+recipeFilters.ToggleBiome(CraftFilterBiome.Mountains);
+Check(recipeFilters.Matches(armorFacet),"Biome OR");
+recipeFilters.Clear();
+recipeFilters.ToggleGroup(CraftFilterGroup.Weapons);
+recipeFilters.ToggleSub(CraftFilterGroup.Weapons,"Axes",new[]{"Axes","Swords"});
+Check(!recipeFilters.Matches(axeFacet)&&recipeFilters.Matches(swordFacet),"Subcategory narrows entire group");
+recipeFilters.ToggleSub(CraftFilterGroup.Weapons,"Swords",new[]{"Axes","Swords"});
+Check(!recipeFilters.Active && recipeFilters.Matches(unknownFacet),"Last filter removed restores all");
+recipeFilters.ToggleSub(CraftFilterGroup.Weapons,"Axes",new[]{"Axes","Swords"});
+Check(recipeFilters.Matches(axeFacet)&&!recipeFilters.Matches(swordFacet),"Select only one subtype");
+recipeFilters.Clear();
+recipeFilters.ToggleBiome(CraftFilterBiome.Unknown);
+Check(recipeFilters.Matches(unknownFacet)&&!recipeFilters.Matches(axeFacet),"Unknown biome explicitly selectable");
+var facetOptions=new CraftFilterOptions();
+facetOptions.Add(axeFacet);facetOptions.Add(swordFacet);facetOptions.Add(armorFacet);
+Check(facetOptions.Groups.Contains(CraftFilterGroup.Tools)&&facetOptions.Subs(CraftFilterGroup.Weapons).SequenceEqual(new[]{"Axes","Swords"}),"Options from full native input include secondary group");
+Check(CraftFilterFacts.Mode("$piece_meadcauldron")==CraftFilterMode.Mead && CraftFilterFacts.Mode("$piece_preptable")==CraftFilterMode.Food && CraftFilterFacts.Mode("$piece_cauldron")==CraftFilterMode.Food,"Station mode");
+Check(CraftFilterFacts.Food(90,30,0)==CraftFilterGroup.FoodHealth && CraftFilterFacts.Food(20,25,0)==CraftFilterGroup.FoodBalanced && CraftFilterFacts.Food(25,25,100)==CraftFilterGroup.FoodEitr,"Food type fallback");
+using(var factsStream=System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("ValheimInventory.RecipeFacts"))
+using(var factsReader=new System.IO.StreamReader(factsStream))
+{
+    var recipeFacts=CraftFilterFacts.Parse(factsReader);
+    Check(recipeFacts.Count>=900,"Bundled classification data parsed");
+    Check(recipeFacts["SwordIron"].Biome==CraftFilterBiome.Swamp && recipeFacts["OatMilk"].Biome==CraftFilterBiome.DeepNorth,"Known iron and north recipes");
+    Check(CraftFilterFacts.MeadCategory(recipeFacts["MeadEitrMinor"].Category)==CraftFilterGroup.MeadEitr,"Mead data");
+}
+Console.WriteLine("Recipe filter selection and data tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

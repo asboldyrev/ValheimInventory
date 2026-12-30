@@ -37,9 +37,12 @@ namespace ValheimInventory
         private static readonly int[] SortGlyphIndices={0,2,SortIcons.LevelIndex,SortIcons.AvailableIndex};
         private const float BarHeight=26,Gap=3,SortHeight=22,HeaderHeight=BarHeight+Gap+SortHeight;
         private int hovered=-1;
+        private RectTransform externalHover;
+        private Func<string> externalHelp;
         private CraftRecipeSort displayedSort=(CraftRecipeSort)(-1);
         private bool displayedEnabled;
         private string language;
+        internal RectTransform Header=>header;
         internal string Text=>input!=null?input.text:"";
         internal bool Focused=>input!=null && input.isFocused;
         private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode){this.scroll=scroll;this.inputGuard=inputGuard;this.toggle=toggle;this.toggleMode=toggleMode;}
@@ -218,15 +221,27 @@ namespace ValheimInventory
                     sortGlyphs[i].color=ModCore.UI.C(active?Tone.Accent:editable?Tone.Ink:Tone.Muted);
                 }
             }
-            if(hovered>=0 && enabled && header.gameObject.activeInHierarchy)
-                ShowTooltip();
+            if(enabled && header.gameObject.activeInHierarchy)
+            {
+                if(externalHover!=null && externalHover.gameObject.activeInHierarchy && externalHelp!=null)
+                    ShowTooltip(externalHover,externalHelp());
+                else if(hovered>=0)
+                    ShowTooltip((RectTransform)(hovered==SortFlags.Length?modeButton:sortButtons[hovered]).transform,SortHelp(hovered));
+                else HideTooltip();
+            }
             else HideTooltip();
         }
         private void HideTooltip()
         {
             if(sortTip!=null)sortTip.gameObject.SetActive(false);
         }
-        private void ShowTooltip()
+        internal void FilterHover(RectTransform target,Func<string> help,bool on)
+        {
+            if(on){externalHover=target;externalHelp=help;}
+            else if(externalHover==target){externalHover=null;externalHelp=null;HideTooltip();}
+        }
+        internal void ClearFilterHover(){externalHover=null;externalHelp=null;HideTooltip();}
+        private void ShowTooltip(RectTransform target,string help)
         {
             if(sortTip==null || tipHost==null || sortHint==null)return;
             var bounds=tipHost.rect;
@@ -234,7 +249,7 @@ namespace ValheimInventory
             // toolbar even if the native panel uses a scaled parent.
             float scale=Mathf.Abs(tipHost.InverseTransformVector(header.TransformVector(Vector3.up)).y);
             if(scale<.001f || bounds.width<20 || bounds.height<20){HideTooltip();return;}
-            string help=SortHelp(hovered);
+            if(string.IsNullOrEmpty(help)){HideTooltip();return;}
             if(sortHint.text!=help)sortHint.text=help;
             float maxWidth=Mathf.Min(270,(bounds.width-2*TipGap)/scale);
             if(maxWidth<=2*TipHorizontalPadding){HideTooltip();return;}
@@ -246,8 +261,7 @@ namespace ValheimInventory
                 measuredHeight=Mathf.Max(23,Mathf.Ceil(sortHint.GetPreferredValues(help,measuredWidth-2*TipHorizontalPadding,float.PositiveInfinity).y)+2*TipVerticalPadding);
             }
             float w=measuredWidth,h=measuredHeight;
-            var button=hovered==SortFlags.Length?modeButton:sortButtons[hovered];
-            var anchor=Bounds((RectTransform)button.transform,tipHost);
+            var anchor=Bounds(target,tipHost);
             float scaledW=w*scale,scaledH=h*scale;
             if(scaledH>bounds.height-2*TipGap){HideTooltip();return;}
             float left=Mathf.Clamp(anchor.xMin,bounds.xMin+TipGap,bounds.xMax-TipGap-scaledW);
@@ -306,7 +320,7 @@ namespace ValheimInventory
                 if(empty!=null)empty.text=ModCore.Translate("No matching recipes","Рецепты не найдены","Keine passenden Rezepte");
             }
         }
-        internal void Reset(){hovered=-1;HideTooltip();if(input!=null)input.SetTextWithoutNotify("");}
+        internal void Reset(){hovered=-1;ClearFilterHover();if(input!=null)input.SetTextWithoutNotify("");}
         internal void Refocus()
         {
             if(input!=null && input.interactable && !input.isFocused)
@@ -314,7 +328,7 @@ namespace ValheimInventory
         }
         internal void Blur()
         {
-            hovered=-1;HideTooltip();
+            hovered=-1;ClearFilterHover();
             if(input==null)return;
             if(input.isFocused)input.DeactivateInputField();
             if(EventSystem.current!=null && EventSystem.current.currentSelectedGameObject==input.gameObject)

@@ -20,7 +20,29 @@ namespace ValheimInventory
         private CraftingStation station;
         private string[] terms=Array.Empty<string>();
         internal bool Available {get;private set;}
-        internal bool Active=>terms.Length!=0;
+        private NativeCraftClassification classification;
+        private bool filtersEnabled,classificationFailed;
+        private readonly Dictionary<Recipe,CraftFilterFacet> facets=new Dictionary<Recipe,CraftFilterFacet>();
+        internal readonly CraftFilterSelection Filters=new CraftFilterSelection();
+        internal CraftFilterOptions Options {get;private set;}=new CraftFilterOptions();
+        internal bool FiltersAvailable=>filtersEnabled && !classificationFailed;
+        internal bool Active=>terms.Length!=0 || Filters.Active;
+        internal bool EnableFilters()
+        {
+            if(classificationFailed)return false;
+            try
+            {
+                if(classification==null)classification=new NativeCraftClassification();
+                filtersEnabled=true;return true;
+            }
+            catch(Exception e){classificationFailed=true;log("Recipe filter data unavailable: "+e.Message);return false;}
+        }
+        internal bool DisableFilters()
+        {
+            bool active=Filters.Active;
+            filtersEnabled=false;Filters.Clear();Options=new CraftFilterOptions();facets.Clear();
+            return active;
+        }
         internal NativeCraftSearch(Action<string> log){this.log=log;}
         internal static CraftingStation Station()=>Player.m_localPlayer!=null?Player.m_localPlayer.GetCurrentCraftingStation():null;
         internal void Install()
@@ -42,14 +64,14 @@ namespace ValheimInventory
             catch(Exception e){log("Recipe search installation failed: "+e.Message);Dispose();}
         }
         internal void Context(InventoryGui owner,CraftingStation currentStation)
-        {gui=owner;station=currentStation;terms=Array.Empty<string>();}
+        {gui=owner;station=currentStation;terms=Array.Empty<string>();Filters.Clear();Options=new CraftFilterOptions();facets.Clear();}
         internal bool Apply(string query)
         {
             var next=CraftSearchText.Terms(query);
             if(CraftSearchText.Same(terms,next))return false;
             terms=next;return true;
         }
-        internal void Clear(){gui=null;station=null;terms=Array.Empty<string>();}
+        internal void Clear(){gui=null;station=null;terms=Array.Empty<string>();Filters.Clear();Options=new CraftFilterOptions();facets.Clear();}
         internal void Refresh(InventoryGui owner)
         {
             if(owner!=null && refresh!=null)refresh.Invoke(owner,new object[]{false});
@@ -65,11 +87,38 @@ namespace ValheimInventory
         private static void FilterPrefix(InventoryGui __instance,ref List<Recipe> __0)
         {
             var s=current;
-            if(s==null || !s.Available || !s.Active || s.gui!=__instance || __instance!=InventoryGui.instance ||
+            if(s==null || !s.Available || (!s.Active && !s.FiltersAvailable) || s.gui!=__instance || __instance!=InventoryGui.instance ||
                 __0==null)return;
             try
             {
                 if(!InventoryGui.IsVisible() || s.station!=Station())return;
+                if(s.FiltersAvailable)
+                {
+                    try
+                    {
+                        var mode=s.classification.Mode(s.station);
+                        var options=new CraftFilterOptions();
+                        List<Recipe> filtered=s.Filters.Active?new List<Recipe>(__0.Count):null;
+                        // Collect options from the complete native input,
+                        // before filtering or searching, including upgrade mode.
+                        foreach(var recipe in __0)
+                        {
+                            CraftFilterFacet facet;
+                            if(recipe==null)facet=new CraftFilterFacet(CraftFilterBiome.Unknown,CraftFilterGroup.Misc);
+                            else if(!s.facets.TryGetValue(recipe,out facet))
+                            {facet=s.classification.Classify(recipe,mode);s.facets[recipe]=facet;}
+                            options.Add(facet);
+                            if(filtered!=null && s.Filters.Matches(facet))filtered.Add(recipe);
+                        }
+                        s.Options=options;
+                        if(filtered!=null)__0=filtered;
+                    }
+                    catch(Exception failure)
+                    {
+                        s.classificationFailed=true;s.DisableFilters();
+                        s.log("Recipe filters disabled; retaining native list and search: "+failure.Message);
+                    }
+                }
                 __0=CraftSearchText.Filter(__0,s.terms,Name);
             }
             catch(Exception e)
