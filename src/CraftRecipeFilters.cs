@@ -81,6 +81,53 @@ namespace ValheimInventory
                 (groups.Count==0 || HasSub(facet.Group,facet.Sub) || (facet.AlsoTool && HasSub(CraftFilterGroup.Tools,"Tools")));
         }
         internal void Clear(){groups.Clear();biomes.Clear();}
+        // Stable, versioned and deterministic configuration value. URI
+        // escaping keeps separators in modded subcategory names unambiguous.
+        internal string Serialize()
+        {
+            if(!Active)return "";
+            var groupPart=string.Join(";",groups.OrderBy(g=>g.Key).Select(g=>g.Key.ToString()+
+                (g.Value==null?"":":"+string.Join(",",g.Value.OrderBy(v=>v,StringComparer.Ordinal).Select(Uri.EscapeDataString)))));
+            return "v1|"+groupPart+"|"+string.Join(",",biomes.OrderBy(b=>b));
+        }
+        internal bool Restore(string value)
+        {
+            Clear();
+            if(string.IsNullOrEmpty(value))return true;
+            var parsed=new CraftFilterSelection();
+            try
+            {
+                var parts=value.Split('|');
+                if(parts.Length!=3 || parts[0]!="v1")return false;
+                foreach(string entry in parts[1].Split(new[]{';'},StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var pair=entry.Split(new[]{':'},2);
+                    if(!Enum.TryParse(pair[0],false,out CraftFilterGroup group) || !Enum.IsDefined(typeof(CraftFilterGroup),group) ||
+                        parsed.groups.ContainsKey(group))return false;
+                    if(pair.Length==1)parsed.groups[group]=null;
+                    else
+                    {
+                        var subs=new HashSet<string>(StringComparer.Ordinal);
+                        foreach(string sub in pair[1].Split(','))
+                        {
+                            if(string.IsNullOrEmpty(sub))return false;
+                            subs.Add(Uri.UnescapeDataString(sub));
+                        }
+                        if(subs.Count==0)return false;
+                        parsed.groups[group]=subs;
+                    }
+                }
+                foreach(string entry in parts[2].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if(!Enum.TryParse(entry,false,out CraftFilterBiome biome) || !Enum.IsDefined(typeof(CraftFilterBiome),biome))return false;
+                    parsed.biomes.Add(biome);
+                }
+                foreach(var group in parsed.groups)groups.Add(group.Key,group.Value);
+                foreach(var biome in parsed.biomes)biomes.Add(biome);
+                return true;
+            }
+            catch(Exception){Clear();return false;}
+        }
     }
     internal static class CraftFilterFacts
     {

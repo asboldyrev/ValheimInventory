@@ -23,9 +23,10 @@ namespace ValheimInventory
         private TextMeshProUGUI hint,empty,sortHint;
         private RectTransform sortTip,tipHost;
         private Canvas tipCanvas;
+        private CanvasGroup tipGroup;
         private string measuredHelp;
         private float measuredMaxWidth,measuredWidth,measuredHeight;
-        private const float TipHorizontalPadding=7,TipVerticalPadding=5,TipGap=3;
+        private const float TipHorizontalPadding=7,TipVerticalPadding=5,TipGap=3,TipMeasureLimit=32767,TipWidthSafety=3;
         private readonly Action<CraftRecipeSort> toggle;
         private readonly Action toggleMode;
         private Button modeButton;
@@ -178,8 +179,8 @@ namespace ValheimInventory
             tipCanvas.overrideSorting=true;
             tipCanvas.sortingLayerID=rootCanvas.sortingLayerID;
             tipCanvas.sortingOrder=rootCanvas.sortingOrder;
-            var group=sortTip.gameObject.AddComponent<CanvasGroup>();
-            group.interactable=false;group.blocksRaycasts=false;
+            tipGroup=sortTip.gameObject.AddComponent<CanvasGroup>();
+            tipGroup.interactable=false;tipGroup.blocksRaycasts=false;tipGroup.alpha=0;
             sortHint=ModCore.UI.Text(sortTip,"",TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
             sortHint.enableAutoSizing=false;
             sortHint.enableWordWrapping=true;
@@ -233,7 +234,12 @@ namespace ValheimInventory
         }
         private void HideTooltip()
         {
-            if(sortTip!=null)sortTip.gameObject.SetActive(false);
+            if(sortTip!=null && sortTip.gameObject.activeSelf)
+            {
+                if(tipGroup!=null)tipGroup.alpha=0;
+                sortTip.gameObject.SetActive(false);
+            }
+            measuredHelp=null;
         }
         internal void FilterHover(RectTransform target,Func<string> help,bool on)
         {
@@ -250,15 +256,68 @@ namespace ValheimInventory
             float scale=Mathf.Abs(tipHost.InverseTransformVector(header.TransformVector(Vector3.up)).y);
             if(scale<.001f || bounds.width<20 || bounds.height<20){HideTooltip();return;}
             if(string.IsNullOrEmpty(help)){HideTooltip();return;}
-            if(sortHint.text!=help)sortHint.text=help;
             float maxWidth=Mathf.Min(270,(bounds.width-2*TipGap)/scale);
-            if(maxWidth<=2*TipHorizontalPadding){HideTooltip();return;}
-            if(measuredHelp!=help || Mathf.Abs(measuredMaxWidth-maxWidth)>.01f)
+            if(maxWidth<=2*TipHorizontalPadding+TipWidthSafety){HideTooltip();return;}
+            bool opening=!sortTip.gameObject.activeSelf;
+            if(opening || measuredHelp!=help || Mathf.Abs(measuredMaxWidth-maxWidth)>.01f)
             {
-                measuredHelp=help;measuredMaxWidth=maxWidth;
-                measuredWidth=Mathf.Clamp(Mathf.Ceil(sortHint.GetPreferredValues(help).x)+2*TipHorizontalPadding,
+                // TMP can retain the previous text's rect, font/glyph cache
+                // and wrapping width when queried while inactive. Render an
+                // invisible, active unwrapped pass first, then measure the
+                // real wrapped mesh at its final content width.
+                tipGroup.alpha=0;
+                sortTip.anchorMin=sortTip.anchorMax=new Vector2(0,1);
+                sortTip.pivot=new Vector2(0,1);
+                sortTip.localScale=new Vector3(scale,scale,1);
+                sortTip.sizeDelta=new Vector2(maxWidth,80);
+                if(opening)
+                {
+                    int order=tipHost.GetComponent<Canvas>().sortingOrder;
+                    foreach(var canvas in tipHost.GetComponentsInChildren<Canvas>(false))
+                        if(canvas!=tipCanvas && canvas.isActiveAndEnabled && canvas.sortingLayerID==tipCanvas.sortingLayerID)
+                            order=Mathf.Max(order,canvas.sortingOrder);
+                    tipCanvas.sortingOrder=Mathf.Min(32767,order+1);
+                    sortTip.SetAsLastSibling();
+                    sortTip.gameObject.SetActive(true);
+                }
+                sortHint.enableWordWrapping=false;
+                sortHint.text=help;
+                Canvas.ForceUpdateCanvases();
+                sortHint.ForceMeshUpdate(true,true);
+                float natural=Mathf.Max(sortHint.GetPreferredValues(help,TipMeasureLimit,TipMeasureLimit).x,
+                    sortHint.GetRenderedValues(false).x);
+                measuredWidth=Mathf.Clamp(Mathf.Ceil(natural)+2*TipHorizontalPadding+TipWidthSafety,
                     Mathf.Min(100,maxWidth),maxWidth);
-                measuredHeight=Mathf.Max(23,Mathf.Ceil(sortHint.GetPreferredValues(help,measuredWidth-2*TipHorizontalPadding,float.PositiveInfinity).y)+2*TipVerticalPadding);
+                float contentWidth=measuredWidth-2*TipHorizontalPadding;
+                sortHint.enableWordWrapping=natural+TipWidthSafety>contentWidth;
+                sortTip.sizeDelta=new Vector2(measuredWidth,80);
+                Canvas.ForceUpdateCanvases();
+                sortHint.ForceMeshUpdate(true,true);
+                // Recover if the font atlas/fallback expanded a glyph during
+                // the first pass at the actual width.
+                float actualWidth=sortHint.GetRenderedValues(false).x;
+                if(!sortHint.enableWordWrapping && actualWidth+TipWidthSafety>contentWidth)
+                {
+                    measuredWidth=Mathf.Min(maxWidth,Mathf.Ceil(actualWidth)+2*TipHorizontalPadding+TipWidthSafety);
+                    contentWidth=measuredWidth-2*TipHorizontalPadding;
+                    sortHint.enableWordWrapping=actualWidth+TipWidthSafety>contentWidth;
+                    sortTip.sizeDelta=new Vector2(measuredWidth,80);
+                    Canvas.ForceUpdateCanvases();
+                    sortHint.ForceMeshUpdate(true,true);
+                }
+                // The freshly rendered line geometry is authoritative even
+                // if preferred values were cached by a previous TMP pass.
+                float preferred=sortHint.GetPreferredValues(help,contentWidth,TipMeasureLimit).y;
+                float rendered=sortHint.GetRenderedValues(false).y;
+                measuredHeight=Mathf.Max(23,Mathf.Ceil(Mathf.Max(preferred,rendered))+2*TipVerticalPadding+2);
+                sortTip.sizeDelta=new Vector2(measuredWidth,measuredHeight);
+                Canvas.ForceUpdateCanvases();
+                sortHint.ForceMeshUpdate(true,true);
+                // Verify again at final dimensions. No visible intermediate
+                // frame and no overflowing line outside an old background.
+                float finalHeight=Mathf.Ceil(sortHint.GetRenderedValues(false).y)+2*TipVerticalPadding+2;
+                measuredHeight=Mathf.Max(measuredHeight,finalHeight);
+                measuredHelp=help;measuredMaxWidth=maxWidth;
             }
             float w=measuredWidth,h=measuredHeight;
             var anchor=Bounds(target,tipHost);
@@ -273,18 +332,7 @@ namespace ValheimInventory
             sortTip.sizeDelta=new Vector2(w,h);
             sortTip.anchoredPosition3D=new Vector3(left-bounds.xMin,top-bounds.yMax,0);
             sortTip.localScale=new Vector3(scale,scale,1);
-            if(!sortTip.gameObject.activeSelf)
-            {
-                // Outrank any already-active nested canvases on the root
-                // sorting layer as well as ordinary sibling graphics.
-                int order=tipHost.GetComponent<Canvas>().sortingOrder;
-                foreach(var canvas in tipHost.GetComponentsInChildren<Canvas>(false))
-                    if(canvas!=tipCanvas && canvas.isActiveAndEnabled && canvas.sortingLayerID==tipCanvas.sortingLayerID)
-                        order=Mathf.Max(order,canvas.sortingOrder);
-                tipCanvas.sortingOrder=Mathf.Min(32767,order+1);
-                sortTip.SetAsLastSibling();
-                sortTip.gameObject.SetActive(true);
-            }
+            tipGroup.alpha=1;
         }
         private Image Glyph(Transform parent,int index)
         {

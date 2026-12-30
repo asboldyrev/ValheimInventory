@@ -38,6 +38,7 @@ namespace ValheimInventory
         private string lastSearchText="";
         private CraftRecipeSort sortFlags, cachedFlags, appliedFlags;
         private readonly CraftSortPreferences sortPreferences;
+        private readonly CraftFilterPreferences filterPreferences;
         private string sortStationKey;
         private static string StationKey(CraftingStation station)
         {
@@ -63,9 +64,15 @@ namespace ValheimInventory
             sortPreferences.Toggle(sortStationKey,flag);
             nextSortCheck=0;
         }
+        private void FilterChanged()
+        {
+            refreshState.QueryChanged(true);
+            if(search.FiltersAvailable && searchStation==NativeCraftSearch.Station() && InventoryGui.IsVisible())
+                filterPreferences.Save(sortStationKey,search.Filters);
+        }
         internal bool SearchFocused=>searchBar!=null && searchBar.Focused;
 
-        internal CraftingPreview(Action<string> log,CraftSortPreferences sortPreferences) { this.sortPreferences=sortPreferences;this.log=log;search=new NativeCraftSearch(log);inputGuard=new CraftSearchInputGuard(log); }
+        internal CraftingPreview(Action<string> log,CraftSortPreferences sortPreferences,CraftFilterPreferences filterPreferences) { this.filterPreferences=filterPreferences;this.sortPreferences=sortPreferences;this.log=log;search=new NativeCraftSearch(log);inputGuard=new CraftSearchInputGuard(log); }
         internal bool VisualsVisible => (root!=null && root.gameObject.activeInHierarchy) || (info!=null && info.gameObject.activeInHierarchy);
         private static RectTransform Rect(object value)=>EquipmentPreview.TransformOf(value) as RectTransform;
         private static RectTransform Child(Transform parent,string name)=>parent!=null?parent.Find(name) as RectTransform:null;
@@ -487,7 +494,7 @@ namespace ValheimInventory
                 filterAttempted=true;
                 if(search.EnableFilters())
                 {
-                    filterBar=CraftFilterBar.TryCreate(gui,root,searchBar,search,()=>refreshState.QueryChanged(true),log);
+                    filterBar=CraftFilterBar.TryCreate(gui,root,searchBar,search,FilterChanged,log);
                     if(filterBar==null)search.DisableFilters();
                 }
             }
@@ -498,6 +505,7 @@ namespace ValheimInventory
             if(refreshState.Enter(searchStation!=station,Time.frameCount,search.Active))
             {
                 search.Context(gui,station);searchStation=station;
+                if(filterBar!=null && search.FiltersAvailable)filterPreferences.Load(sortStationKey,search.Filters);
                 lastSearchText="";filterBar?.ClosePopup();searchBar.Reset();
             }
             bool canRefresh=InventorySorter.CanEditInventory(Player.m_localPlayer);

@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.40";
+        public const string Version = "0.1.41";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -73,7 +73,7 @@ namespace ValheimInventory
             craftSettings.AddChoice(recipeView,()=>ModCore.Translate("Recipe view","Вид рецептов","Rezeptansicht"),
                 new[]{CraftRecipeView.List,CraftRecipeView.Grid},
                 v=>v==CraftRecipeView.Grid?ModCore.Translate("Grid","Сетка","Raster"):ModCore.Translate("List","Список","Liste"));
-            crafting=new CraftingPreview(m=>Logger.LogInfo(m),new CraftSortPreferences(Config,registration));
+            crafting=new CraftingPreview(m=>Logger.LogInfo(m),new CraftSortPreferences(Config,registration),new CraftFilterPreferences(Config,m=>Logger.LogWarning(m)));
             foreach(var mod in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
                 if(mod.Metadata.GUID.IndexOf("declutter",StringComparison.OrdinalIgnoreCase)>=0 ||
                     mod.Metadata.Name.IndexOf("declutter",StringComparison.OrdinalIgnoreCase)>=0)

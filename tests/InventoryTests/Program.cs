@@ -1076,6 +1076,28 @@ using(var factsReader=new System.IO.StreamReader(factsStream))
     Check(recipeFacts["SwordIron"].Biome==CraftFilterBiome.Swamp && recipeFacts["OatMilk"].Biome==CraftFilterBiome.DeepNorth,"Known iron and north recipes");
     Check(CraftFilterFacts.MeadCategory(recipeFacts["MeadEitrMinor"].Category)==CraftFilterGroup.MeadEitr,"Mead data");
 }
+// Configuration roundtrip: keep entire groups distinct from selected
+// subcategories and preserve Unicode/delimiters in modded metadata.
+var savedFilters=new CraftFilterSelection();
+savedFilters.ToggleGroup(CraftFilterGroup.Armor);
+savedFilters.ToggleSub(CraftFilterGroup.Weapons,"Axes",new[]{"Axes","Swords"});
+savedFilters.ToggleSub(CraftFilterGroup.Weapons,"Мод: | , ; %",new[]{"Axes","Мод: | , ; %"});
+savedFilters.ToggleBiome(CraftFilterBiome.Swamp);
+savedFilters.ToggleBiome(CraftFilterBiome.Unknown);
+string forgeFilters=savedFilters.Serialize();
+var loadedFilters=new CraftFilterSelection();
+Check(loadedFilters.Restore(forgeFilters),"Valid filter configuration");
+Check(loadedFilters.Serialize()==forgeFilters && loadedFilters.WholeGroup(CraftFilterGroup.Armor),"Deterministic full/partial groups");
+Check(loadedFilters.HasSub(CraftFilterGroup.Weapons,"Мод: | , ; %") && !loadedFilters.HasSub(CraftFilterGroup.Weapons,"Swords"),"Escaped subcategory roundtrip");
+Check(loadedFilters.HasBiome(CraftFilterBiome.Unknown) && loadedFilters.HasBiome(CraftFilterBiome.Swamp),"Biome roundtrip");
+loadedFilters.Clear();
+loadedFilters.ToggleGroup(CraftFilterGroup.FoodEitr);
+string cookingFilters=loadedFilters.Serialize();
+Check(loadedFilters.Restore(forgeFilters)&&!loadedFilters.HasGroup(CraftFilterGroup.FoodEitr),"Station preferences do not merge");
+Check(loadedFilters.Restore(cookingFilters)&&!loadedFilters.HasGroup(CraftFilterGroup.Armor)&&!loadedFilters.HasBiome(CraftFilterBiome.Swamp),"Switch station restores independent filters");
+Check(!loadedFilters.Restore("v1|Weapons:Axes;Invalid|Swamp")&&!loadedFilters.Active,"Malformed configuration cannot apply partial filters");
+Check(!loadedFilters.Restore("v2|Weapons|Swamp")&&!loadedFilters.Active,"Unsupported version safely unfiltered");
+Check(loadedFilters.Restore("")&&!loadedFilters.Active&&loadedFilters.Serialize()=="","Reset persists unfiltered state");
 Console.WriteLine("Recipe filter selection and data tests passed.");
 
 sealed class MockGrid { }

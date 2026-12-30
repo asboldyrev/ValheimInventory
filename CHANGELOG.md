@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.41 (experimental)
+- Fix intermittent first-hover tooltip wrapping/overflow: measure an active invisible unwrapped layout before sizing the wrapped text, then verify the rendered mesh height. Apply to both sort and filter hints.
+- Persist selected recipe types, subcategories and biomes per station type, independently of G/L and across restarts. Search text stays temporary. Save explicit changes only; ignore malformed config safely and test serialization.
+
 ## 0.1.40 (experimental)
 - Add separate compact category and biome filter rows above recipe details, without reducing recipe-list width. Native details use a shorter vertical area; unsupported geometry skips filters safely.
 - Station-dependent categories and subcategories, all nine biomes including Ocean, plus unknown classification. Combine with search and sorting in List/Grid.
