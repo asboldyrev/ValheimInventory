@@ -305,12 +305,9 @@ namespace ValheimInventory
             UpdatePageButtons(true);
         }
         private static string MaterialHelp(NativeCraftMaterials.Material material)
-            =>material.Name+"
-"+T("On hand: ","В инвентаре: ","Im Inventar: ")+material.Available+
-                "
-"+T("Needed: ","Нужно: ","Benötigt: ")+material.Required+
-                "
-"+T("Missing: ","Не хватает: ","Fehlt: ")+CraftMaterialTotals.Missing(material.Required,material.Available);
+            =>material.Name+Environment.NewLine+T("On hand: ","В инвентаре: ","Im Inventar: ")+material.Available+
+                Environment.NewLine+T("Needed: ","Нужно: ","Benötigt: ")+material.Required+
+                Environment.NewLine+T("Missing: ","Не хватает: ","Fehlt: ")+CraftMaterialTotals.Missing(material.Required,material.Available);
         private void UpdateResourceLabels()
         {
             var byKey=materials.Items.ToDictionary(m=>m.Key,StringComparer.Ordinal);
