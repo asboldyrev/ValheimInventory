@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.46 (experimental)
+- Add a compact Materials tab beside Recipes in the active pin editor. Aggregate direct fixed ingredient requirements across remaining crafting batches, show live player-inventory vs required counts, and flag unresolved or alternative-ingredient recipes without inventing totals.
+- Decrement the matching active pin only after a native local-player creation operation actually delivers a complete output batch. Remove completed pins; keep favorites unchanged. Ignore failed/cancelled crafts, upgrades, ordinary pickups and chest transfers. No adaptive HUD or saved sets yet.
+
 ## 0.1.45 (experimental)
 - Add independent persistent active crafting plans with a Lucide pin on the selected creation recipe and a compact, explicitly opened list editor beside recipe search.
 - Edit target output quantities directly or adjust by a crafting batch; display batch multiplication for multi-output recipes. Remove entries individually, page through longer lists, and retain plans across station changes and restarts.

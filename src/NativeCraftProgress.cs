@@ -1,0 +1,163 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+
+namespace ValheimInventory
+{
+    // Observe actual creation delivery inside native crafting only. No
+    // inventory mutation, recipe selection changes or craft method override.
+    internal sealed class NativeCraftProgress : IDisposable
+    {
+        private static NativeCraftProgress current;
+        private readonly CraftPinPreferences preferences;
+        private readonly Func<bool> enabled;
+        private readonly Action<string> log;
+        private Harmony harmony;
+        private FieldInfo craftRecipe,upgradeItem;
+        private CraftScope active;
+        private bool failed;
+        private sealed class CraftScope
+        {
+            internal CraftScope Previous;
+            internal Inventory Inventory;
+            internal string Key,Prefab,SharedName;
+            internal int Batch,AddDepth;
+            internal long Delivered;
+            internal bool Valid;
+        }
+        private sealed class AddScope
+        {
+            internal CraftScope Craft;
+            internal bool Outermost;
+            internal long Before;
+        }
+        internal NativeCraftProgress(CraftPinPreferences preferences,Func<bool> enabled,Action<string> log)
+        {this.preferences=preferences;this.enabled=enabled;this.log=log;}
+        internal void Install()
+        {
+            try
+            {
+                var craft=AccessTools.Method(typeof(InventoryGui),"DoCrafting",new[]{typeof(Player)});
+                craftRecipe=AccessTools.Field(typeof(InventoryGui),"m_craftRecipe");
+                upgradeItem=AccessTools.Field(typeof(InventoryGui),"m_craftUpgradeItem");
+                var adds=typeof(Inventory).GetMethods(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic)
+                    .Where(m=>m.DeclaringType==typeof(Inventory)&&m.Name=="AddItem"&&!m.IsAbstract&&!m.ContainsGenericParameters&&m.GetMethodBody()!=null).ToArray();
+                if(craft==null||craft.IsStatic||craftRecipe==null||craftRecipe.FieldType!=typeof(Recipe)||
+                    upgradeItem==null||upgradeItem.FieldType!=typeof(ItemDrop.ItemData)||adds.Length==0)
+                {log("Recipe pin progress unavailable: native crafting signatures not recognized.");return;}
+                harmony=new Harmony(InventoryPlugin.Guid+".recipeprogress");
+                current=this;
+                harmony.Patch(craft,prefix:Patch(nameof(CraftBegin)),finalizer:Patch(nameof(CraftEnd)));
+                foreach(var add in adds)harmony.Patch(add,prefix:Patch(nameof(AddBegin)),finalizer:Patch(nameof(AddEnd)));
+                log("Recipe pin progress observes native DoCrafting and "+adds.Length+" inventory delivery overloads.");
+            }
+            catch(Exception e){log("Recipe pin progress disabled: "+e.Message);Dispose();}
+        }
+        private static HarmonyMethod Patch(string name)=>new HarmonyMethod(typeof(NativeCraftProgress).GetMethod(name,BindingFlags.Static|BindingFlags.NonPublic));
+        private void Fail(Exception e)
+        {
+            if(failed)return;
+            failed=true;if(active!=null)active.Valid=false;
+            log("Recipe pin progress observation disabled: "+e.Message);
+        }
+        private static string PrefabName(string name)
+        {
+            const string clone="(Clone)";
+            return name!=null&&name.EndsWith(clone,StringComparison.Ordinal)?name.Substring(0,name.Length-clone.Length):name;
+        }
+        private static long OutputCount(CraftScope scope)
+        {
+            long count=0;
+            foreach(var item in scope.Inventory.GetAllItems())
+            {
+                if(item==null||item.m_stack<=0||item.m_shared?.m_name!=scope.SharedName)continue;
+                // Prefer native prefab identity. Old or modded instances
+                // without a prefab reference fall back to the native token.
+                if(item.m_dropPrefab!=null&&PrefabName(item.m_dropPrefab.name)!=scope.Prefab)continue;
+                count+=item.m_stack;
+            }
+            return count;
+        }
+        private static void CraftBegin(InventoryGui __instance,Player __0,out CraftScope __state)
+        {
+            __state=null;
+            var tracker=current;
+            if(tracker==null||tracker.failed)return;
+            try
+            {
+                if(tracker.active!=null)
+                {
+                    // Unexpected recursive craft: do not attribute its
+                    // deliveries to the outer operation.
+                    tracker.active.Valid=false;
+                    __state=new CraftScope{Previous=tracker.active};
+                    tracker.active=__state;
+                    return;
+                }
+                if(!tracker.enabled()||__instance!=InventoryGui.instance||__0==null||__0!=Player.m_localPlayer||
+                    tracker.upgradeItem.GetValue(__instance)!=null)return;
+                var recipe=tracker.craftRecipe.GetValue(__instance) as Recipe;
+                var key=CraftFavoritePreferences.Key(recipe);
+                if(key==null||tracker.preferences.Pins.Find(key)==null)return;
+                var inventory=__0.GetInventory();
+                var shared=recipe.m_item.m_itemData?.m_shared?.m_name;
+                if(inventory==null||string.IsNullOrEmpty(shared)||recipe.m_amount<=0)return;
+                __state=new CraftScope{Inventory=inventory,Key=key,Prefab=PrefabName(recipe.m_item.gameObject.name),
+                    SharedName=shared,Batch=recipe.m_amount,Valid=true};
+                tracker.active=__state;
+            }
+            catch(Exception e){tracker.Fail(e);}
+        }
+        private static Exception CraftEnd(Exception __exception,CraftScope __state)
+        {
+            var tracker=current;
+            if(tracker==null||__state==null)return __exception;
+            try
+            {
+                if(ReferenceEquals(tracker.active,__state))tracker.active=__state.Previous;
+                if(!tracker.failed&&__state.Valid&&__state.AddDepth==0&&tracker.enabled())
+                {
+                    int completed=CraftDeliveryPolicy.CompletedOperations(__state.Batch,__state.Delivered,__exception==null,true);
+                    if(completed>0)tracker.preferences.Complete(__state.Key,completed);
+                }
+            }
+            catch(Exception e){tracker.Fail(e);}
+            return __exception;
+        }
+        private static void AddBegin(Inventory __instance,out AddScope __state)
+        {
+            __state=null;
+            var tracker=current;
+            var craft=tracker?.active;
+            if(tracker==null||tracker.failed||craft==null||!craft.Valid||!ReferenceEquals(__instance,craft.Inventory))return;
+            try
+            {
+                __state=new AddScope{Craft=craft,Outermost=craft.AddDepth==0};
+                craft.AddDepth++;
+                if(__state.Outermost)__state.Before=OutputCount(craft);
+            }
+            catch(Exception e){tracker.Fail(e);}
+        }
+        private static Exception AddEnd(Exception __exception,AddScope __state)
+        {
+            var tracker=current;
+            if(tracker==null||__state==null)return __exception;
+            try
+            {
+                var craft=__state.Craft;
+                craft.AddDepth--;
+                if(!tracker.failed&&craft.Valid&&__state.Outermost&&ReferenceEquals(craft,tracker.active)&&__exception==null)
+                    craft.Delivered+=Math.Max(0,OutputCount(craft)-__state.Before);
+                if(__exception!=null)craft.Valid=false;
+            }
+            catch(Exception e){tracker.Fail(e);}
+            return __exception;
+        }
+        public void Dispose()
+        {
+            if(current==this)current=null;
+            active=null;harmony?.UnpatchSelf();harmony=null;
+        }
+    }
+}

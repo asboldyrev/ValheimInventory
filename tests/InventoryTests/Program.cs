@@ -1179,6 +1179,33 @@ Check(loadedPins.Toggle(giantBatch,"Giant")&&!loadedPins.SetOperations(giantBatc
 Check(favoriteSet.Contains(moddedFavorite)&&!favoriteSet.Contains(batchBronze),"Pins do not alter favorites");
 Console.WriteLine("Active recipe plan tests passed.");
 
+var progressPins=new CraftPins();
+Check(progressPins.Toggle(arrowsKey,"Arrows")&&progressPins.SetQuantity(arrowsKey,60),"Plan three batches");
+Check(CraftDeliveryPolicy.CompletedOperations(20,0,true,true)==0,"No delivery never advances");
+Check(CraftDeliveryPolicy.CompletedOperations(20,19,true,true)==0,"Partial delivery never advances");
+Check(CraftDeliveryPolicy.CompletedOperations(20,20,false,true)==0,"Throwing craft never advances");
+Check(CraftDeliveryPolicy.CompletedOperations(20,20,true,false)==0,"Upgrade never advances creation plan");
+Check(CraftDeliveryPolicy.CompletedOperations(20,20,true,true)==1&&CraftDeliveryPolicy.CompletedOperations(20,40,true,true)==1,"Successful native call advances exactly one batch");
+Check(!progressPins.Complete(singleBronze,1)&&!progressPins.Complete(arrowsKey,0),"No unrelated or zero progress");
+Check(progressPins.Complete(arrowsKey,1)&&progressPins.Find(arrowsKey).Quantity==40,"One operation reduces by output batch");
+var afterCraft=new CraftPins();
+Check(afterCraft.Restore(progressPins.Serialize())&&afterCraft.Find(arrowsKey).Quantity==40,"Remaining quantity persists");
+Check(afterCraft.Complete(arrowsKey,2)&&afterCraft.Find(arrowsKey)==null&&afterCraft.Serialize()=="","Completed pin automatically removed");
+Check(!afterCraft.Complete(arrowsKey,1),"Completed plan cannot be decremented twice");
+var totals=new CraftMaterialTotals();
+totals.Add("$item_wood",8,3);
+totals.Add("$item_wood",2,4);
+totals.Add("$item_stone",4,2);
+totals.Add("$item_wood",0,10);
+totals.Add("",9,10);
+totals.Add("$item_stone",9,0);
+Check(totals.Required.Count==2&&totals.Required["$item_wood"]==32&&totals.Required["$item_stone"]==8,"Aggregate shared ingredients by operations, not output quantity");
+Check(CraftMaterialTotals.Missing(32,12)==20&&CraftMaterialTotals.Missing(8,10)==0&&CraftMaterialTotals.Missing(10,-1)==10,"Missing quantity never negative");
+var hugeTotals=new CraftMaterialTotals();
+for(int n=0;n<3;n++)hugeTotals.Add("huge",int.MaxValue,int.MaxValue);
+Check(hugeTotals.Required["huge"]==long.MaxValue,"Material totals saturate rather than overflow");
+Console.WriteLine("Recipe material totals and progress tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

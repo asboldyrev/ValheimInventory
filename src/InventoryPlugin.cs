@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.45";
+        public const string Version = "0.1.46";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -33,6 +33,7 @@ namespace ValheimInventory
         private ManualSlotLocks locks;
         private bool quickViewFailed;
         private CraftingPreview crafting;
+        private NativeCraftProgress craftProgress;
         private ConfigEntry<bool> craftingEnabled;
         private ConfigEntry<CraftRecipeView> recipeView;
         private bool craftingFailed,declutterPresent;
@@ -73,12 +74,18 @@ namespace ValheimInventory
             craftSettings.AddChoice(recipeView,()=>ModCore.Translate("Recipe view","Вид рецептов","Rezeptansicht"),
                 new[]{CraftRecipeView.List,CraftRecipeView.Grid},
                 v=>v==CraftRecipeView.Grid?ModCore.Translate("Grid","Сетка","Raster"):ModCore.Translate("List","Список","Liste"));
-            crafting=new CraftingPreview(m=>Logger.LogInfo(m),new CraftSortPreferences(Config,registration),new CraftFilterPreferences(Config,m=>Logger.LogWarning(m)),new CraftFavoritePreferences(Config,m=>Logger.LogWarning(m)),new CraftPinPreferences(Config,m=>Logger.LogWarning(m)));
+            var pinPreferences=new CraftPinPreferences(Config,m=>Logger.LogWarning(m));
+            crafting=new CraftingPreview(m=>Logger.LogInfo(m),new CraftSortPreferences(Config,registration),new CraftFilterPreferences(Config,m=>Logger.LogWarning(m)),new CraftFavoritePreferences(Config,m=>Logger.LogWarning(m)),pinPreferences);
             foreach(var mod in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
                 if(mod.Metadata.GUID.IndexOf("declutter",StringComparison.OrdinalIgnoreCase)>=0 ||
                     mod.Metadata.Name.IndexOf("declutter",StringComparison.OrdinalIgnoreCase)>=0)
                     declutterPresent=true;
             if(declutterPresent)Logger.LogWarning("Declutter detected; crafting preview is disabled to avoid competing recipe layouts. Other inventory features remain enabled.");
+            else
+            {
+                craftProgress=new NativeCraftProgress(pinPreferences,()=>isActiveAndEnabled&&craftingEnabled.Value&&!craftingFailed,m=>Logger.LogWarning(m));
+                craftProgress.Install();
+            }
             locks = new ManualSlotLocks(Config,registration,ToggleHoveredLock);
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
             merger = new InventoryStackMerger(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
@@ -206,6 +213,6 @@ namespace ValheimInventory
         }
 
         private void OnDisable() { crafting?.Restore(); view?.Restore(); quickSlots?.Hide(); }
-        private void OnDestroy() { crafting?.Dispose(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
+        private void OnDestroy() { craftProgress?.Dispose(); crafting?.Dispose(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
     }
 }

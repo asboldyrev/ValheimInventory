@@ -39,6 +39,13 @@ namespace ValheimInventory
         {
             var pin=Find(key);return pin!=null&&pins.Remove(pin);
         }
+        internal bool Complete(string key,int operations)
+        {
+            var pin=Find(key);
+            if(pin==null||operations<=0)return false;
+            if(operations>=pin.Operations)return pins.Remove(pin);
+            pin.Operations-=operations;return true;
+        }
         internal bool SetOperations(string key,long operations)
         {
             var pin=Find(key);if(pin==null)return false;

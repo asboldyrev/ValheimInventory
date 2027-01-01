@@ -1,0 +1,95 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace ValheimInventory
+{
+    internal sealed class NativeCraftMaterials
+    {
+        internal sealed class Material
+        {
+            internal string Key,Name;
+            internal Sprite Icon;
+            internal long Required,Available;
+        }
+        internal readonly List<Material> Items=new List<Material>();
+        internal readonly List<string> Omitted=new List<string>();
+        // An OR recipe cannot be represented by an additive fixed bill.
+        // Leave it explicit instead of falsely requiring every alternative.
+        internal static Dictionary<string,Recipe> Recipes()
+        {
+            var result=new Dictionary<string,Recipe>(StringComparer.Ordinal);
+            if(ObjectDB.instance==null||!(EquipmentPreview.Read(ObjectDB.instance,"m_recipes") is IList recipes))return result;
+            foreach(var value in recipes)
+            {
+                if(!(value is Recipe recipe))continue;
+                string key=CraftFavoritePreferences.Key(recipe);
+                if(key!=null&&!result.ContainsKey(key))result.Add(key,recipe);
+            }
+            return result;
+        }
+        internal static string Name(string token)=>Localization.instance!=null?Localization.instance.Localize(token??""):token??"";
+        private static string PinName(CraftPins.Pin pin,Recipe recipe)
+        {
+            string token=recipe?.m_item?.m_itemData?.m_shared?.m_name??pin.Name;
+            return !string.IsNullOrEmpty(token)?Name(token):Uri.UnescapeDataString(pin.Key.Split('|')[1]);
+        }
+        internal static NativeCraftMaterials Calculate(CraftPins pins,Inventory inventory)
+        {
+            var snapshot=new NativeCraftMaterials();
+            var totals=new CraftMaterialTotals();
+            var definitions=new Dictionary<string,ItemDrop.ItemData>(StringComparer.Ordinal);
+            var recipes=Recipes();
+            foreach(var pin in pins.Items)
+            {
+                recipes.TryGetValue(pin.Key,out var recipe);
+                if(recipe==null||recipe.m_resources==null||recipe.m_requireOnlyOneIngredient)
+                {
+                    snapshot.Omitted.Add(PinName(pin,recipe));continue;
+                }
+                // Validate the entire recipe first, so an unavailable modded
+                // ingredient never produces a misleading partial total.
+                var ingredients=new List<KeyValuePair<ItemDrop.ItemData,int>>();
+                bool valid=true;
+                foreach(var resource in recipe.m_resources)
+                {
+                    if(resource==null||resource.m_resItem==null)continue;
+                    int count=resource.GetAmount(1);
+                    if(count<=0)continue;
+                    var item=resource.m_resItem?.m_itemData;
+                    if(string.IsNullOrEmpty(item?.m_shared?.m_name)){valid=false;break;}
+                    ingredients.Add(new KeyValuePair<ItemDrop.ItemData,int>(item,count));
+                }
+                if(!valid){snapshot.Omitted.Add(PinName(pin,recipe));continue;}
+                foreach(var ingredient in ingredients)
+                {
+                    string key=ingredient.Key.m_shared.m_name;
+                    definitions[key]=ingredient.Key;
+                    totals.Add(key,ingredient.Value,pin.Operations);
+                }
+            }
+            var available=new Dictionary<string,long>(StringComparer.Ordinal);
+            if(inventory!=null)
+                foreach(var item in inventory.GetAllItems())
+                {
+                    string key=item?.m_shared?.m_name;
+                    if(string.IsNullOrEmpty(key)||item.m_stack<=0||!totals.Required.ContainsKey(key))continue;
+                    available.TryGetValue(key,out long count);
+                    available[key]=count+item.m_stack;
+                }
+            foreach(var entry in totals.Required)
+            {
+                available.TryGetValue(entry.Key,out long have);
+                snapshot.Items.Add(new Material{Key=entry.Key,Name=Name(entry.Key),Icon=definitions[entry.Key].GetIcon(),Required=entry.Value,Available=have});
+            }
+            snapshot.Items.Sort((a,b)=>
+            {
+                int compare=StringComparer.CurrentCultureIgnoreCase.Compare(a.Name,b.Name);
+                return compare!=0?compare:StringComparer.Ordinal.Compare(a.Key,b.Key);
+            });
+            return snapshot;
+        }
+    }
+}
