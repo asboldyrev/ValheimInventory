@@ -1133,6 +1133,30 @@ Check(!loadedFilters.Restore("v1|Weapons:Axes;Invalid|Swamp")&&!loadedFilters.Ac
 Check(!loadedFilters.Restore("v2|Weapons|Swamp")&&!loadedFilters.Active,"Unsupported version safely unfiltered");
 Check(loadedFilters.Restore("")&&!loadedFilters.Active&&loadedFilters.Serialize()=="","Reset persists unfiltered state");
 Console.WriteLine("Recipe filter selection and data tests passed.");
+// Favorite identity and filtering are independent of localization,
+ // ordering, selected item instances, and the original native recipe list.
+var singleBronze=CraftFavorites.Key("Recipe_Bronze","Bronze",1);
+var batchBronze=CraftFavorites.Key("Recipe_Bronze","Bronze",5);
+var moddedFavorite=CraftFavorites.Key("Мод|рецепт,%","Предмет:|,",2);
+Check(singleBronze!=batchBronze&&singleBronze==CraftFavorites.Key("Recipe_Bronze(Clone)","Bronze(Clone)",1),"Recipe batch variants and stable cloned prefab identities");
+Check(CraftFavorites.Key("Recipe",null,1)==null&&CraftFavorites.Key("Recipe","Bronze",0)==null,"Invalid recipe identity");
+var favoriteSet=new CraftFavorites();
+Check(!favoriteSet.Toggle(null)&&favoriteSet.Toggle(singleBronze)&&favoriteSet.Toggle(moddedFavorite),"Add valid favorites");
+Check(favoriteSet.Contains(singleBronze)&&!favoriteSet.Contains(batchBronze)&&favoriteSet.Count==2,"Favorite exact batch, not all item recipes");
+string favoriteSnapshot=favoriteSet.Serialize();
+var favoriteRestored=new CraftFavorites();
+Check(favoriteRestored.Restore(favoriteSnapshot)&&favoriteRestored.Serialize()==favoriteSnapshot&&favoriteRestored.Contains(moddedFavorite),"Persist favorites and escaped non-ASCII modded IDs");
+var favoriteNative=new List<string>{batchBronze,singleBronze,moddedFavorite,null};
+Check(ReferenceEquals(CraftFavorites.Filter(favoriteNative,false,favoriteRestored,k=>k),favoriteNative),"Inactive favorite filter preserves native list");
+var favoriteView=CraftFavorites.Filter(favoriteNative,true,favoriteRestored,k=>k);
+Check(favoriteView.SequenceEqual(new[]{singleBronze,moddedFavorite})&&favoriteNative.Count==4,"Favorites filter copies native input in existing order");
+favoriteRestored.Toggle(singleBronze);
+Check(CraftFavorites.Filter(favoriteNative,true,favoriteRestored,k=>k).SequenceEqual(new[]{moddedFavorite}),"Removing favorite immediately changes filtered results");
+Check(!favoriteRestored.Restore("v1|"+Uri.EscapeDataString(singleBronze)+",invalid")&&favoriteRestored.Count==0,"Malformed favorites never partially restored");
+Check(!favoriteRestored.Restore("v2|anything")&&favoriteRestored.Count==0,"Unknown favorite schema safely ignored");
+Check(favoriteRestored.Restore("")&&favoriteRestored.Serialize()==""&&CraftFavorites.Filter(favoriteNative,true,favoriteRestored,k=>k).Count==0,"No favorites produces an empty filtered view");
+Console.WriteLine("Recipe favorite tests passed.");
+
 
 sealed class MockGrid { }
 sealed class MockItem { }

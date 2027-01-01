@@ -14,6 +14,8 @@ namespace ValheimInventory
         private const BindingFlags Flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
         private static NativeCraftSearch current;
         private readonly Action<string> log;
+        private readonly CraftFavoritePreferences favorites;
+        internal bool FavoritesOnly {get;set;}
         private Harmony harmony;
         private MethodInfo refresh;
         private InventoryGui gui;
@@ -26,7 +28,7 @@ namespace ValheimInventory
         internal readonly CraftFilterSelection Filters=new CraftFilterSelection();
         internal CraftFilterOptions Options {get;private set;}=new CraftFilterOptions();
         internal bool FiltersAvailable=>filtersEnabled && !classificationFailed;
-        internal bool Active=>terms.Length!=0 || Filters.Active;
+        internal bool Active=>terms.Length!=0 || Filters.Active || FavoritesOnly;
         internal bool EnableFilters()
         {
             if(classificationFailed)return false;
@@ -43,7 +45,7 @@ namespace ValheimInventory
             filtersEnabled=false;Filters.Clear();Options=new CraftFilterOptions();facets.Clear();
             return active;
         }
-        internal NativeCraftSearch(Action<string> log){this.log=log;}
+        internal NativeCraftSearch(Action<string> log,CraftFavoritePreferences favorites){this.log=log;this.favorites=favorites;}
         internal static CraftingStation Station()=>Player.m_localPlayer!=null?Player.m_localPlayer.GetCurrentCraftingStation():null;
         internal void Install()
         {
@@ -64,14 +66,14 @@ namespace ValheimInventory
             catch(Exception e){log("Recipe search installation failed: "+e.Message);Dispose();}
         }
         internal void Context(InventoryGui owner,CraftingStation currentStation)
-        {gui=owner;station=currentStation;terms=Array.Empty<string>();Filters.Clear();Options=new CraftFilterOptions();facets.Clear();}
+        {gui=owner;station=currentStation;terms=Array.Empty<string>();FavoritesOnly=false;Filters.Clear();Options=new CraftFilterOptions();facets.Clear();}
         internal bool Apply(string query)
         {
             var next=CraftSearchText.Terms(query);
             if(CraftSearchText.Same(terms,next))return false;
             terms=next;return true;
         }
-        internal void Clear(){gui=null;station=null;terms=Array.Empty<string>();Filters.Clear();Options=new CraftFilterOptions();facets.Clear();}
+        internal void Clear(){gui=null;station=null;terms=Array.Empty<string>();FavoritesOnly=false;Filters.Clear();Options=new CraftFilterOptions();facets.Clear();}
         internal void Refresh(InventoryGui owner)
         {
             if(owner!=null && refresh!=null)refresh.Invoke(owner,new object[]{false});
@@ -120,6 +122,7 @@ namespace ValheimInventory
                     }
                 }
                 __0=CraftSearchText.Filter(__0,s.terms,Name);
+                __0=CraftFavorites.Filter(__0,s.FavoritesOnly,s.favorites.Favorites,CraftFavoritePreferences.Key);
             }
             catch(Exception e)
             {

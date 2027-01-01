@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.44 (experimental)
+- Add persistent recipe favorites via a selected-recipe Lucide star and a separate favorites-only filter beside G/L. The filter combines with existing search/type/biome filters and is saved per station type. Favorites use stable recipe/prefab/batch identity, independent of language and recipe sorting. No pin/quantity or HUD tracking changes yet.
+
 ## 0.1.43 (experimental)
 - Align the gameplay quick-slot strip to the bottom of the ValheimHUD food column; extra rows grow upward. Use the original native quick-slot sizing and spacing, converted through screen coordinates, independent of food icon size. Alternative docks never shrink the cells.
 

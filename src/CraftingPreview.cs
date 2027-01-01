@@ -31,7 +31,9 @@ namespace ValheimInventory
         private readonly CraftSearchInputGuard inputGuard;
         private CraftSearchBar searchBar;
         private CraftFilterBar filterBar;
-        private bool filterAttempted;
+        private CraftFavoriteButton favoriteButton;
+        private bool filterAttempted,favoriteAttempted;
+        private readonly CraftFavoritePreferences favoritePreferences;
         private bool searchInstalled,searchAttempted;
         private readonly CraftRefreshState refreshState=new CraftRefreshState();
         private CraftingStation searchStation;
@@ -70,9 +72,38 @@ namespace ValheimInventory
             if(search.FiltersAvailable && searchStation==NativeCraftSearch.Station() && InventoryGui.IsVisible())
                 filterPreferences.Save(sortStationKey,search.Filters);
         }
+        private bool FavoriteContext()=>searchBar!=null && search.Available &&
+            gui!=null && gui==InventoryGui.instance && InventoryGui.IsVisible() &&
+            searchStation==NativeCraftSearch.Station();
+        private bool CanChangeFavorites()=>FavoriteContext()&&InventorySorter.CanEditInventory(Player.m_localPlayer);
+        private void ToggleFavoriteFilter()
+        {
+            if(!CanChangeFavorites())return;
+            search.FavoritesOnly=!search.FavoritesOnly;
+            favoritePreferences.SaveOnly(sortStationKey,search.FavoritesOnly);
+            refreshState.QueryChanged(true);
+        }
+        private void FavoriteChanged()
+        {
+            // Leave selection and scroll untouched when the favorite filter
+            // is off. When active, let vanilla rebuild its filtered rows.
+            if(search.FavoritesOnly)refreshState.QueryChanged(true);
+        }
+        private static Recipe EntryRecipe(object entry)
+            =>entry as Recipe??(Read(entry,"Recipe")??Read(entry,"m_recipe")??Read(entry,"Key")??Read(entry,"Item1")) as Recipe;
+        private Recipe SelectedRecipe()
+        {
+            if(!FavoriteContext()||!(Read(gui,"m_availableRecipes") is IList data))return null;
+            var selected=Read(gui,"m_selectedRecipe")??Read(gui,"m_selectedRecipeIndex");
+            if(selected is int index)return index>=0&&index<data.Count?EntryRecipe(data[index]):null;
+            var recipe=EntryRecipe(selected);
+            if(recipe==null)return null;
+            foreach(var entry in data)if(EntryRecipe(entry)==recipe)return recipe;
+            return null;
+        }
         internal bool SearchFocused=>searchBar!=null && searchBar.Focused;
 
-        internal CraftingPreview(Action<string> log,CraftSortPreferences sortPreferences,CraftFilterPreferences filterPreferences) { this.filterPreferences=filterPreferences;this.sortPreferences=sortPreferences;this.log=log;search=new NativeCraftSearch(log);inputGuard=new CraftSearchInputGuard(log); }
+        internal CraftingPreview(Action<string> log,CraftSortPreferences sortPreferences,CraftFilterPreferences filterPreferences,CraftFavoritePreferences favoritePreferences) { this.filterPreferences=filterPreferences;this.favoritePreferences=favoritePreferences;this.sortPreferences=sortPreferences;this.log=log;search=new NativeCraftSearch(log,favoritePreferences);inputGuard=new CraftSearchInputGuard(log); }
         internal bool VisualsVisible => (root!=null && root.gameObject.activeInHierarchy) || (info!=null && info.gameObject.activeInHierarchy);
         private static RectTransform Rect(object value)=>EquipmentPreview.TransformOf(value) as RectTransform;
         private static RectTransform Child(Transform parent,string name)=>parent!=null?parent.Find(name) as RectTransform:null;
@@ -457,6 +488,7 @@ namespace ValheimInventory
         private void RemoveSearchBar(bool refreshNative)
         {
             CloseSearch();
+            favoriteButton?.Dispose();favoriteButton=null;
             RemoveFilterBar();
             searchBar?.Dispose();searchBar=null;
             if(refreshNative && refreshState.NeedsNativeRestore && gui!=null && gui==InventoryGui.instance && InventoryGui.IsVisible() && Player.m_localPlayer!=null)
@@ -481,7 +513,7 @@ namespace ValheimInventory
             if(!searchAttempted)
             {
                 searchAttempted=true;
-                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,ToggleSort,ToggleSortMode,log);
+                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,ToggleSort,ToggleSortMode,ToggleFavoriteFilter,log);
             }
             if(searchBar==null)return false;
             if(!searchBar.Valid())
@@ -505,6 +537,7 @@ namespace ValheimInventory
             if(refreshState.Enter(searchStation!=station,Time.frameCount,search.Active))
             {
                 search.Context(gui,station);searchStation=station;
+                search.FavoritesOnly=favoritePreferences.Only(sortStationKey);
                 if(filterBar!=null && search.FiltersAvailable)filterPreferences.Load(sortStationKey,search.Filters);
                 lastSearchText="";filterBar?.ClosePopup();searchBar.Reset();
             }
@@ -563,7 +596,24 @@ namespace ValheimInventory
                 }
                 catch(Exception e){log("Recipe filter toolbar disabled: "+e.Message);RemoveFilterBar();}
             }
-            searchBar?.Update(enabled,search.Active && native.Count==0,sortFlags,sortPreferences.Local(sortStationKey),sortStationKey!=null);
+            if(!favoriteAttempted&&searchBar!=null)
+            {
+                favoriteAttempted=true;
+                var title=Read(gui,"m_recipeName") as TMP_Text;
+                try
+                {
+                    if(title!=null&&title.transform.IsChildOf(root))
+                        favoriteButton=new CraftFavoriteButton(title,searchBar,favoritePreferences,SelectedRecipe,FavoriteChanged);
+                    else log("Recipe favorite action unavailable: native title missing.");
+                }
+                catch(Exception e){log("Recipe favorite action unavailable: "+e.Message);}
+            }
+            if(favoriteButton!=null)
+            {
+                try{favoriteButton.Update(enabled);}
+                catch(Exception e){log("Recipe favorite action disabled: "+e.Message);favoriteButton.Dispose();favoriteButton=null;}
+            }
+            searchBar?.Update(enabled,search.Active && native.Count==0,sortFlags,sortPreferences.Local(sortStationKey),sortStationKey!=null,search.FavoritesOnly);
             var recipeRows=SortedRows(native,data,enabled);
             bool manuallySorted=appliedFlags!=sortFlags;
             float available=UsableWidth(recipeRows);
@@ -629,7 +679,7 @@ namespace ValheimInventory
         internal void Restore()
         {
             RestoreRows();
-            RemoveSearchBar(true);searchAttempted=false;filterAttempted=false;
+            RemoveSearchBar(true);searchAttempted=false;filterAttempted=false;favoriteAttempted=false;
             for(int i=chromeUndo.Count-1;i>=0;i--)chromeUndo[i]();
             chromeUndo.Clear();gui=null;root=null;info=null;list=null;scroll=null;
             nativeOrder=new List<RectTransform>();visualOrder=new List<RectTransform>();cachedFlags=CraftRecipeSort.None;nextSortCheck=0;

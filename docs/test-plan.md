@@ -143,3 +143,8 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 
 ## 0.1.43
 - With ValheimHUD active, test 1–8 quick slots with one/two rows: the lower edge stays level with the food column, and changing food icon size/offset only moves the anchor, not the native-sized quick cells or their spacing. Compare against vanilla HUD at multiple canvas scales/resolutions; crowded docking falls back without shrinking. Check the original durability fix remains in effect.
+
+## 0.1.44
+- Open a station and hand crafting; click the star on the selected recipe title, select a different row, switch to Grid, sort, search and return. The star reflects only that recipe. Check long Russian/German names, variant/upgrade control geometry, low UI scale, and tooltip layering. No title overlap, no native craft selection/progress changes. Test bronze vs bronze x5, same recipe Create/Upgrade, and restarting/changing game language.
+- Toggle the toolbar star. Combine with type and biome, text query, global/local sorting, and close/reopen/switch same and different station types; only-filter preference is station-specific. Remove the last visible favorite with filter active, recover by toggling the toolbar star off. Disable/re-enable crafting UI and verify no transient UI state overwrites favorites.
+- Test native selection binding against the real game and report if the title star is absent or toggles a different recipe; unsupported native selection should not mutate other recipes or disable crafting.

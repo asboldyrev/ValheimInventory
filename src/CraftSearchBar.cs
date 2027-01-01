@@ -28,8 +28,10 @@ namespace ValheimInventory
         private float measuredMaxWidth,measuredWidth,measuredHeight;
         private const float TipHorizontalPadding=7,TipVerticalPadding=5,TipGap=3,TipMeasureLimit=32767,TipWidthSafety=3;
         private readonly Action<CraftRecipeSort> toggle;
-        private readonly Action toggleMode;
-        private Button modeButton;
+        private readonly Action toggleMode,toggleFavorites;
+        private Button modeButton,favoritesButton;
+        private Image favoritesGlyph;
+        private bool favoritesOnly;
         private TextMeshProUGUI modeLabel;
         private bool localMode;
         private readonly Button[] sortButtons=new Button[4];
@@ -46,7 +48,7 @@ namespace ValheimInventory
         internal RectTransform Header=>header;
         internal string Text=>input!=null?input.text:"";
         internal bool Focused=>input!=null && input.isFocused;
-        private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode){this.scroll=scroll;this.inputGuard=inputGuard;this.toggle=toggle;this.toggleMode=toggleMode;}
+        private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action toggleFavorites){this.scroll=scroll;this.inputGuard=inputGuard;this.toggle=toggle;this.toggleMode=toggleMode;this.toggleFavorites=toggleFavorites;}
         private static Rect Bounds(RectTransform r,RectTransform host)
         {
             var corners=new Vector3[4];r.GetWorldCorners(corners);
@@ -74,10 +76,10 @@ namespace ValheimInventory
             r.position+=before-r.TransformPoint(new Vector3(0,r.rect.yMin,0));
             return true;
         }
-        internal static CraftSearchBar TryCreate(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action<string> log)
+        internal static CraftSearchBar TryCreate(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action toggleFavorites,Action<string> log)
         {
             if(scroll==null || scroll.content==null || inputGuard==null || !inputGuard.Available)return null;
-            var bar=new CraftSearchBar(scroll,inputGuard,toggle,toggleMode);
+            var bar=new CraftSearchBar(scroll,inputGuard,toggle,toggleMode,toggleFavorites);
             try
             {
                 if(bar.Build()){inputGuard.Bind(bar.input);return bar;}
@@ -167,6 +169,13 @@ namespace ValheimInventory
             modeLabel.raycastTarget=false;Ui.Stretch(modeLabel.rectTransform,0,0,0,0);
             var modeHover=modeButton.gameObject.AddComponent<SortButtonHover>();
             modeHover.Changed=on=>{if(on)hovered=4;else if(hovered==4)hovered=-1;};
+            favoritesButton=ModCore.UI.Button(header,"",()=>toggleFavorites());
+            favoritesButton.gameObject.name="Recipe favorites filter";
+            favoritesGlyph=Glyph(favoritesButton.transform,SortIcons.StarIndex);
+            var favoritesNav=favoritesButton.navigation;
+            favoritesNav.mode=UnityEngine.UI.Navigation.Mode.None;favoritesButton.navigation=favoritesNav;
+            var favoritesHover=favoritesButton.gameObject.AddComponent<SortButtonHover>();
+            favoritesHover.Changed=on=>FilterHover((RectTransform)favoritesButton.transform,FavoritesHelp,on);
             // A child of the header can be clipped or drawn under the native
             // recipe details. Put this non-interactive overlay at canvas level.
             var nativeCanvas=header.GetComponentInParent<Canvas>();
@@ -200,6 +209,30 @@ namespace ValheimInventory
                 case 4:return localMode?ModCore.Translate("Local sorting; click for global","Локальная сортировка; переключить на глобальную","Lokal; zu global wechseln"):ModCore.Translate("Global sorting; click for local","Глобальная сортировка; переключить на локальную","Global; zu lokal wechseln");
                 default:return "";
             }
+        }
+        internal Sprite StarSprite(bool active)=>icons.Get(active?SortIcons.StarFilledIndex:SortIcons.StarIndex);
+        internal static void FavoriteTint(Button button,Image glyph,bool active,bool enabled)
+        {
+            button.interactable=enabled;
+            var c=button.colors;
+            c.normalColor=active?Color.Lerp(Color.white,ModCore.UI.C(Tone.Accent),.55f):Color.white;
+            c.selectedColor=c.normalColor;
+            button.colors=c;glyph.color=ModCore.UI.C(!enabled?Tone.Muted:active?Tone.Accent:Tone.Ink);
+        }
+        private string FavoritesHelp()=>favoritesOnly
+            ?ModCore.Translate("Show all (other filters retained)","Показывать все (остальные фильтры сохранены)","Alle anzeigen (weitere Filter bleiben)")
+            :ModCore.Translate("Favorites only","Только избранное","Nur Favoriten");
+        private void PlaceTools(float width)
+        {
+            // Reserve a distinct gap after sorting; retain the entire row
+            // inside the existing search column at narrow UI scales.
+            float scale=Mathf.Min(1,width/159f);
+            for(int i=0;i<sortButtons.Length;i++)
+                Ui.Place((RectTransform)sortButtons[i].transform,new Vector2(0,1),new Vector2(0,1),
+                    (i*(SortHeight+Gap)+(i==3?2:0))*scale,-(BarHeight+Gap),SortHeight*scale,SortHeight);
+            Ui.Place((RectTransform)modeButton.transform,new Vector2(0,1),new Vector2(0,1),104*scale,-(BarHeight+Gap),26*scale,SortHeight);
+            Ui.Place((RectTransform)favoritesButton.transform,new Vector2(0,1),new Vector2(0,1),137*scale,-(BarHeight+Gap),22*scale,SortHeight);
+            Ui.Place(favoritesGlyph.rectTransform,new Vector2(.5f,.5f),new Vector2(.5f,.5f),0,0,15*scale,15*scale);
         }
         private void UpdateSortTools(bool enabled,CraftRecipeSort flags,bool local,bool known)
         {
@@ -346,11 +379,15 @@ namespace ValheimInventory
             var view=scroll.viewport??outer;
             return b.width>=130 && b.height>=50 && Bounds(view,host).yMax<=b.yMax+.8f;
         }
-        internal void Update(bool enabled,bool noResults,CraftRecipeSort flags,bool local=false,bool known=true)
+        internal void Update(bool enabled,bool noResults,CraftRecipeSort flags,bool local=false,bool known=true,bool onlyFavorites=false)
         {
             var b=Bounds(outer,host);
             Ui.Place(header,new Vector2(0,1),new Vector2(0,1),b.xMin-host.rect.xMin,
                 b.yMax-host.rect.yMax+HeaderHeight+Gap,b.width,HeaderHeight);
+            PlaceTools(b.width);
+            favoritesOnly=onlyFavorites;
+            favoritesGlyph.sprite=StarSprite(favoritesOnly);
+            FavoriteTint(favoritesButton,favoritesGlyph,favoritesOnly,enabled);
             UpdateSortTools(enabled,flags,local,known);
             if(input.interactable!=enabled)
             {
