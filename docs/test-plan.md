@@ -148,3 +148,12 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 - Open a station and hand crafting; click the star on the selected recipe title, select a different row, switch to Grid, sort, search and return. The star reflects only that recipe. Check long Russian/German names, variant/upgrade control geometry, low UI scale, and tooltip layering. No title overlap, no native craft selection/progress changes. Test bronze vs bronze x5, same recipe Create/Upgrade, and restarting/changing game language.
 - Toggle the toolbar star. Combine with type and biome, text query, global/local sorting, and close/reopen/switch same and different station types; only-filter preference is station-specific. Remove the last visible favorite with filter active, recover by toggling the toolbar star off. Disable/re-enable crafting UI and verify no transient UI state overwrites favorites.
 - Test native selection binding against the real game and report if the title star is absent or toggles a different recipe; unsupported native selection should not mutate other recipes or disable crafting.
+
+
+## 0.1.45 — active recipe pins
+- Pin a creation recipe independently of its star. Pin a recipe that is not a favorite; toggling either action must not change the other. Change station, search, filters, and list/grid mode. The same recipe keeps its active pin.
+- Pin a normal recipe and a multi-output recipe (e.g. arrows x20). The list button beside search opens a compact editor. New pins start at one craft batch; + and − change by one batch, direct input of 41 arrows rounds to 60 (3 × 20). Empty/invalid input restores the prior value; zero rounds to one batch. X removes the pin.
+- Verify switching native Upgrade tab does not pin the base creation recipe inadvertently. Favorites should still work there.
+- Enter numbers while moving the cursor and use game hotkeys (especially Q and quick-slot keys); they must not invoke gameplay while typing. Exit input and verify ordinary gameplay resumes. Verify search still blocks hotkeys.
+- Test more than five entries, pagination, removal on last page, localized long names and hover, narrow game scale, changing station/settings/closing inventory, and restarts. The panel must close with the crafting interface; there must be no orphan controls or gameplay overlay.
+- The active list is shared across station types and is a persisted target, not a remaining quantity yet. Craft or build normally; neither operation decrements the plan in this version. No material tracker or saved sets yet.

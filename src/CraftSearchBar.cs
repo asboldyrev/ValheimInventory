@@ -28,8 +28,11 @@ namespace ValheimInventory
         private float measuredMaxWidth,measuredWidth,measuredHeight;
         private const float TipHorizontalPadding=7,TipVerticalPadding=5,TipGap=3,TipMeasureLimit=32767,TipWidthSafety=3;
         private readonly Action<CraftRecipeSort> toggle;
-        private readonly Action toggleMode,toggleFavorites;
-        private Button modeButton,favoritesButton;
+        private readonly Action toggleMode,toggleFavorites,togglePins;
+        private Button modeButton,favoritesButton,pinsButton;
+        private Image pinsGlyph;
+        private int pinCount;
+        private bool pinsOpen;
         private Image favoritesGlyph;
         private bool favoritesOnly;
         private TextMeshProUGUI modeLabel;
@@ -48,7 +51,7 @@ namespace ValheimInventory
         internal RectTransform Header=>header;
         internal string Text=>input!=null?input.text:"";
         internal bool Focused=>input!=null && input.isFocused;
-        private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action toggleFavorites){this.scroll=scroll;this.inputGuard=inputGuard;this.toggle=toggle;this.toggleMode=toggleMode;this.toggleFavorites=toggleFavorites;}
+        private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action toggleFavorites,Action togglePins){this.scroll=scroll;this.inputGuard=inputGuard;this.toggle=toggle;this.toggleMode=toggleMode;this.toggleFavorites=toggleFavorites;this.togglePins=togglePins;}
         private static Rect Bounds(RectTransform r,RectTransform host)
         {
             var corners=new Vector3[4];r.GetWorldCorners(corners);
@@ -76,10 +79,10 @@ namespace ValheimInventory
             r.position+=before-r.TransformPoint(new Vector3(0,r.rect.yMin,0));
             return true;
         }
-        internal static CraftSearchBar TryCreate(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action toggleFavorites,Action<string> log)
+        internal static CraftSearchBar TryCreate(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action toggleFavorites,Action togglePins,Action<string> log)
         {
             if(scroll==null || scroll.content==null || inputGuard==null || !inputGuard.Available)return null;
-            var bar=new CraftSearchBar(scroll,inputGuard,toggle,toggleMode,toggleFavorites);
+            var bar=new CraftSearchBar(scroll,inputGuard,toggle,toggleMode,toggleFavorites,togglePins);
             try
             {
                 if(bar.Build()){inputGuard.Bind(bar.input);return bar;}
@@ -117,7 +120,7 @@ namespace ValheimInventory
             input.restoreOriginalTextOnEscape=false;
             var inputRect=(RectTransform)input.transform;
             inputRect.anchorMin=new Vector2(0,1);inputRect.anchorMax=new Vector2(1,1);
-            inputRect.pivot=new Vector2(.5f,1);inputRect.offsetMin=new Vector2(0,-BarHeight);inputRect.offsetMax=Vector2.zero;
+            inputRect.pivot=new Vector2(.5f,1);inputRect.offsetMin=new Vector2(0,-BarHeight);inputRect.offsetMax=new Vector2(-29,0);
             var viewport=input.textViewport;
             Ui.Stretch(viewport,25,3,25,3);
             input.textComponent.fontSize=14;
@@ -136,6 +139,14 @@ namespace ValheimInventory
             // Exclude the clear action from native gamepad traversal while
             // retaining normal mouse and text input interaction.
             var nav=clear.navigation;nav.mode=UnityEngine.UI.Navigation.Mode.None;clear.navigation=nav;
+            pinsButton=ModCore.UI.Button(header,"",()=>togglePins());
+            pinsButton.gameObject.name="Active recipe pins";
+            var pinsRect=(RectTransform)pinsButton.transform;
+            Ui.Place(pinsRect,new Vector2(1,1),new Vector2(1,1),0,0,26,26);
+            pinsGlyph=Glyph(pinsRect,SortIcons.PinListIndex);
+            Ui.Place(pinsGlyph.rectTransform,new Vector2(.5f,.5f),new Vector2(.5f,.5f),0,0,16,16);
+            var pinsNav=pinsButton.navigation;pinsNav.mode=UnityEngine.UI.Navigation.Mode.None;pinsButton.navigation=pinsNav;
+            pinsButton.gameObject.AddComponent<SortButtonHover>().Changed=on=>FilterHover(pinsRect,PinsHelp,on);
             BuildSortTools();
             empty=ModCore.UI.Text(view,"",TextRole.Caption,Tone.Muted,TextAlignmentOptions.Center,true);
             var label=empty.rectTransform;
@@ -209,6 +220,13 @@ namespace ValheimInventory
                 case 4:return localMode?ModCore.Translate("Local sorting; click for global","Локальная сортировка; переключить на глобальную","Lokal; zu global wechseln"):ModCore.Translate("Global sorting; click for local","Глобальная сортировка; переключить на локальную","Global; zu lokal wechseln");
                 default:return "";
             }
+        }
+        internal Sprite IconSprite(int index)=>icons.Get(index);
+        private string PinsHelp()=>ModCore.Translate("Pinned recipes","Закреплённые рецепты","Angeheftete Rezepte")+" ("+pinCount+")";
+        internal void UpdatePins(int count,bool opened,bool enabled)
+        {
+            pinCount=count;pinsOpen=opened;
+            FavoriteTint(pinsButton,pinsGlyph,pinsOpen||pinCount>0,enabled);
         }
         internal Sprite StarSprite(bool active)=>icons.Get(active?SortIcons.StarFilledIndex:SortIcons.StarIndex);
         internal static void FavoriteTint(Button button,Image glyph,bool active,bool enabled)

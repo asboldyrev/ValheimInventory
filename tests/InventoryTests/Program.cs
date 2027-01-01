@@ -1158,6 +1158,27 @@ Check(favoriteRestored.Restore("")&&favoriteRestored.Serialize()==""&&CraftFavor
 Console.WriteLine("Recipe favorite tests passed.");
 
 
+var plans=new CraftPins();
+var arrowsKey=CraftFavorites.Key("Recipe_Arrows","ArrowWood",20);
+Check(!plans.Toggle("invalid","bad")&&plans.Toggle(arrowsKey,"$item_arrowwood"),"Valid plan identity");
+Check(plans.Find(arrowsKey).Quantity==20&&plans.Find(arrowsKey).Operations==1,"Default one batch");
+Check(plans.SetQuantity(arrowsKey,41)&&plans.Find(arrowsKey).Quantity==60&&plans.Find(arrowsKey).Operations==3,"Round output quantity to batch");
+Check(plans.SetOperations(arrowsKey,2)&&plans.Find(arrowsKey).Quantity==40,"Adjust one batch");
+Check(plans.SetQuantity(arrowsKey,0)&&plans.Find(arrowsKey).Quantity==20,"Clamp to one batch");
+Check(plans.SetQuantity(arrowsKey,long.MaxValue)&&plans.Find(arrowsKey).Operations==9999,"Bound large input");
+Check(plans.Toggle(moddedFavorite,"Мод: | , %")&&plans.Toggle(batchBronze,"$item_bronze"),"Multiple distinct plans");
+var pinSnapshot=plans.Serialize();
+var loadedPins=new CraftPins();
+Check(loadedPins.Restore(pinSnapshot)&&loadedPins.Serialize()==pinSnapshot,"Persist plans and escaped names in insertion order");
+Check(loadedPins.Items.Select(p=>p.Key).SequenceEqual(new[]{arrowsKey,moddedFavorite,batchBronze}),"Pin order retained");
+Check(!loadedPins.Restore(pinSnapshot+",bad")&&loadedPins.Serialize()==pinSnapshot,"Malformed data never partially changes active list");
+Check(loadedPins.Remove(moddedFavorite)&&loadedPins.Toggle(arrowsKey,"")&&loadedPins.Items.Count==1,"Remove and toggle independently");
+Check(loadedPins.Restore("")&&loadedPins.Items.Count==0,"Clear active plans");
+var giantBatch=CraftFavorites.Key("Giant","Giant",int.MaxValue);
+Check(loadedPins.Toggle(giantBatch,"Giant")&&!loadedPins.SetOperations(giantBatch,long.MaxValue)&&loadedPins.Find(giantBatch).Quantity==int.MaxValue,"No quantity overflow");
+Check(favoriteSet.Contains(moddedFavorite)&&!favoriteSet.Contains(batchBronze),"Pins do not alter favorites");
+Console.WriteLine("Active recipe plan tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.45 (experimental)
+- Add independent persistent active crafting plans with a Lucide pin on the selected creation recipe and a compact, explicitly opened list editor beside recipe search.
+- Edit target output quantities directly or adjust by a crafting batch; display batch multiplication for multi-output recipes. Remove entries individually, page through longer lists, and retain plans across station changes and restarts.
+- Extend the existing game-input guard to cover numeric quantity editing. No automatic crafting, progress or material tracking yet.
+
 ## 0.1.44 (experimental)
 - Add persistent recipe favorites via a selected-recipe Lucide star and a separate favorites-only filter beside G/L. The filter combines with existing search/type/biome filters and is saved per station type. Favorites use stable recipe/prefab/batch identity, independent of language and recipe sorting. No pin/quantity or HUD tracking changes yet.
 

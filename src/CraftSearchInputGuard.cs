@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using UnityEngine.Events;
 using System.Reflection;
 using HarmonyLib;
 using TMPro;
@@ -22,6 +24,7 @@ namespace ValheimInventory
         private Harmony harmony;
         private TMP_InputField ownerField;
         private bool selected;
+        private readonly Dictionary<TMP_InputField,UnityAction<string>[]> listeners=new Dictionary<TMP_InputField,UnityAction<string>[] >();
         internal bool Available {get;private set;}
         internal CraftSearchInputGuard(Action<string> log){this.log=log;}
         internal bool Blocks
@@ -91,29 +94,29 @@ namespace ValheimInventory
         }
         internal void Bind(TMP_InputField owner)
         {
-            Unbind(ownerField);
-            if(!Available || owner==null)return;
-            ownerField=owner;
-            owner.onSelect.AddListener(OnSelect);
-            owner.onDeselect.AddListener(OnLeave);
-            owner.onEndEdit.AddListener(OnLeave);
+            if(!Available || owner==null || listeners.ContainsKey(owner))return;
+            UnityAction<string> enter=_=>{ownerField=owner;selected=true;focus.Enter(Time.frameCount);};
+            UnityAction<string> leave=_=>Release(owner);
+            listeners.Add(owner,new[]{enter,leave});
+            owner.onSelect.AddListener(enter);
+            owner.onDeselect.AddListener(leave);
+            owner.onEndEdit.AddListener(leave);
         }
-        private void OnSelect(string _){selected=true;focus.Enter(Time.frameCount);}
-        private void OnLeave(string _){selected=false;focus.Leave(Time.frameCount);}
         internal void Release(TMP_InputField owner)
         {
-            if(owner!=null && owner==ownerField)OnLeave("");
+            if(owner!=null && owner==ownerField){selected=false;focus.Leave(Time.frameCount);}
         }
         internal void Unbind(TMP_InputField owner)
         {
-            if(!ReferenceEquals(owner,ownerField))return;
-            if(ownerField!=null)
+            if(ReferenceEquals(owner,null)||!listeners.TryGetValue(owner,out var actions))return;
+            if(owner!=null)
             {
-                ownerField.onSelect.RemoveListener(OnSelect);
-                ownerField.onDeselect.RemoveListener(OnLeave);
-                ownerField.onEndEdit.RemoveListener(OnLeave);
+                owner.onSelect.RemoveListener(actions[0]);
+                owner.onDeselect.RemoveListener(actions[1]);
+                owner.onEndEdit.RemoveListener(actions[1]);
             }
-            ownerField=null;selected=false;focus.Reset();
+            listeners.Remove(owner);
+            if(ReferenceEquals(owner,ownerField)){ownerField=null;selected=false;focus.Reset();}
         }
         private static bool Blocking=>current!=null && current.Available && current.Blocks;
         private static void ChatFocus(object __instance,ref bool __result)
@@ -142,7 +145,7 @@ namespace ValheimInventory
         }
         public void Dispose()
         {
-            Unbind(ownerField);
+            foreach(var field in listeners.Keys.ToArray())Unbind(field);
             Available=false;
             if(current==this)current=null;
             harmony?.UnpatchSelf();harmony=null;

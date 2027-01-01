@@ -32,6 +32,8 @@ namespace ValheimInventory
         private CraftSearchBar searchBar;
         private CraftFilterBar filterBar;
         private CraftFavoriteButton favoriteButton;
+        private CraftPinPanel pinPanel;
+        private readonly CraftPinPreferences pinPreferences;
         private bool filterAttempted,favoriteAttempted;
         private readonly CraftFavoritePreferences favoritePreferences;
         private bool searchInstalled,searchAttempted;
@@ -91,19 +93,45 @@ namespace ValheimInventory
         }
         private static Recipe EntryRecipe(object entry)
             =>entry as Recipe??(Read(entry,"Recipe")??Read(entry,"m_recipe")??Read(entry,"Key")??Read(entry,"Item1")) as Recipe;
-        private Recipe SelectedRecipe()
+        private object SelectedEntry()
         {
             if(!FavoriteContext()||!(Read(gui,"m_availableRecipes") is IList data))return null;
             var selected=Read(gui,"m_selectedRecipe")??Read(gui,"m_selectedRecipeIndex");
-            if(selected is int index)return index>=0&&index<data.Count?EntryRecipe(data[index]):null;
+            if(selected is int index)return index>=0&&index<data.Count?data[index]:null;
             var recipe=EntryRecipe(selected);
             if(recipe==null)return null;
-            foreach(var entry in data)if(EntryRecipe(entry)==recipe)return recipe;
-            return null;
+            foreach(var entry in data)if(ReferenceEquals(entry,selected)||Equals(entry,selected))return entry;
+            // A recipe object alone cannot disambiguate upgrades. Accept
+            // only a unique matching native entry.
+            object match=null;
+            foreach(var entry in data)if(EntryRecipe(entry)==recipe)
+            {if(match!=null)return null;match=entry;}
+            return match;
         }
-        internal bool SearchFocused=>searchBar!=null && searchBar.Focused;
+        private Recipe SelectedRecipe()=>EntryRecipe(SelectedEntry());
+        private Recipe SelectedCreationRecipe()
+        {
+            var entry=SelectedEntry();if(entry==null||entry is Recipe)return null;
+            var item=Read(entry,"ItemData")??Read(entry,"m_itemData")??Read(entry,"Item")??Read(entry,"m_item")??Read(entry,"Item2")??Read(entry,"Value");
+            // Native upgrade entries carry the instance being upgraded.
+            // Fail closed on unknown entry shapes rather than pinning an upgrade.
+            var type=entry.GetType();
+            bool known=false;
+            foreach(var name in new[]{"ItemData","m_itemData","Item","m_item","Item2","Value"})
+                if(type.GetField(name,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic)!=null||
+                   type.GetProperty(name,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic)!=null)known=true;
+            return known&&item==null?EntryRecipe(entry):null;
+        }
+        private void TogglePins()
+        {
+            if(!CanChangeFavorites())return;
+            filterBar?.ClosePopup();
+            if(pinPanel==null)pinPanel=new CraftPinPanel(root,searchBar,inputGuard,pinPreferences,CanChangeFavorites);
+            try{pinPanel.Toggle();}catch(Exception e){log("Recipe pin panel unavailable: "+e.Message);pinPanel.Dispose();pinPanel=null;}
+        }
+        internal bool SearchFocused=>searchBar!=null&&(searchBar.Focused||pinPanel?.Focused==true||inputGuard.Blocks);
 
-        internal CraftingPreview(Action<string> log,CraftSortPreferences sortPreferences,CraftFilterPreferences filterPreferences,CraftFavoritePreferences favoritePreferences) { this.filterPreferences=filterPreferences;this.favoritePreferences=favoritePreferences;this.sortPreferences=sortPreferences;this.log=log;search=new NativeCraftSearch(log,favoritePreferences);inputGuard=new CraftSearchInputGuard(log); }
+        internal CraftingPreview(Action<string> log,CraftSortPreferences sortPreferences,CraftFilterPreferences filterPreferences,CraftFavoritePreferences favoritePreferences,CraftPinPreferences pinPreferences) { this.pinPreferences=pinPreferences;this.filterPreferences=filterPreferences;this.favoritePreferences=favoritePreferences;this.sortPreferences=sortPreferences;this.log=log;search=new NativeCraftSearch(log,favoritePreferences);inputGuard=new CraftSearchInputGuard(log); }
         internal bool VisualsVisible => (root!=null && root.gameObject.activeInHierarchy) || (info!=null && info.gameObject.activeInHierarchy);
         private static RectTransform Rect(object value)=>EquipmentPreview.TransformOf(value) as RectTransform;
         private static RectTransform Child(Transform parent,string name)=>parent!=null?parent.Find(name) as RectTransform:null;
@@ -471,7 +499,7 @@ namespace ValheimInventory
             }
             gridApplied=false;scrollContent=null;width=-1;viewportWidth=-1;
         }
-        internal void BlurSearch(){filterBar?.ClosePopup();searchBar?.Blur();}
+        internal void BlurSearch(){pinPanel?.Close();filterBar?.ClosePopup();searchBar?.Blur();}
         internal void CloseSearch()
         {
             BlurSearch();
@@ -488,6 +516,7 @@ namespace ValheimInventory
         private void RemoveSearchBar(bool refreshNative)
         {
             CloseSearch();
+            pinPanel?.Dispose();pinPanel=null;
             favoriteButton?.Dispose();favoriteButton=null;
             RemoveFilterBar();
             searchBar?.Dispose();searchBar=null;
@@ -513,7 +542,7 @@ namespace ValheimInventory
             if(!searchAttempted)
             {
                 searchAttempted=true;
-                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,ToggleSort,ToggleSortMode,ToggleFavoriteFilter,log);
+                searchBar=CraftSearchBar.TryCreate(scroll,inputGuard,ToggleSort,ToggleSortMode,ToggleFavoriteFilter,TogglePins,log);
             }
             if(searchBar==null)return false;
             if(!searchBar.Valid())
@@ -539,7 +568,7 @@ namespace ValheimInventory
                 search.Context(gui,station);searchStation=station;
                 search.FavoritesOnly=favoritePreferences.Only(sortStationKey);
                 if(filterBar!=null && search.FiltersAvailable)filterPreferences.Load(sortStationKey,search.Filters);
-                lastSearchText="";filterBar?.ClosePopup();searchBar.Reset();
+                lastSearchText="";pinPanel?.Close();filterBar?.ClosePopup();searchBar.Reset();
             }
             bool canRefresh=InventorySorter.CanEditInventory(Player.m_localPlayer);
             if(canRefresh && lastSearchText!=searchBar.Text)
@@ -603,7 +632,7 @@ namespace ValheimInventory
                 try
                 {
                     if(title!=null&&title.transform.IsChildOf(root))
-                        favoriteButton=new CraftFavoriteButton(title,searchBar,favoritePreferences,SelectedRecipe,FavoriteChanged);
+                        favoriteButton=new CraftFavoriteButton(title,searchBar,favoritePreferences,pinPreferences,SelectedRecipe,SelectedCreationRecipe,FavoriteChanged);
                     else log("Recipe favorite action unavailable: native title missing.");
                 }
                 catch(Exception e){log("Recipe favorite action unavailable: "+e.Message);}
@@ -613,6 +642,12 @@ namespace ValheimInventory
                 try{favoriteButton.Update(enabled);}
                 catch(Exception e){log("Recipe favorite action disabled: "+e.Message);favoriteButton.Dispose();favoriteButton=null;}
             }
+            if(pinPanel!=null)
+            {
+                try{pinPanel.Update(enabled);}
+                catch(Exception e){log("Recipe pin panel disabled: "+e.Message);pinPanel.Dispose();pinPanel=null;}
+            }
+            searchBar?.UpdatePins(pinPreferences.Pins.Items.Count,pinPanel?.Opened==true,enabled);
             searchBar?.Update(enabled,search.Active && native.Count==0,sortFlags,sortPreferences.Local(sortStationKey),sortStationKey!=null,search.FavoritesOnly);
             var recipeRows=SortedRows(native,data,enabled);
             bool manuallySorted=appliedFlags!=sortFlags;
