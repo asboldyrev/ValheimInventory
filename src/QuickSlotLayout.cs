@@ -42,36 +42,30 @@ namespace ValheimInventory
             internal FoodDock(float x,float y,float size,float step,string side)
             {X=x;Y=y;Size=size;Step=step;Side=side;}
         }
-        // Work in the actual food canvas's logical units. Prefer the
-        // top-aligned strip at the right of the food column; if the player
-        // meters or screen edge obstruct it, try directly above the column.
-        // Preserve the user's one/two-row shape and never overlap food or
-        // the actual visible player resource geometry.
+        // Work in the food canvas's actual logical units, but use the
+        // original native hotbar's dimensions (converted by the adapter).
+        // The sizes never depend on the food setting and never shrink to
+        // fit: keep the bottom row level with food and grow upwards.
         internal static bool TryFoodDock(DockBounds screen,DockBounds food,DockBounds meters,
-            int columns,int rows,out FoodDock placement)
+            int columns,int rows,float size,float step,float gap,out FoodDock placement)
         {
             placement=default;
-            if(!screen.Valid || !food.Valid || columns<1 || rows<1 || food.Width<24)return false;
-            float baseSize=food.Width,gap=Math.Max(4f,baseSize*.075f);
-            for(int i=20;i>=11;i--)
-            {
-                float size=baseSize*i/20f,step=size+gap;
-                if(size<24)break;
-                float width=RowWidth(columns,size,step),height=StripHeight(rows,size,step);
-                if(TryCandidate(food.Right+gap,food.Top,width,height,size,step,"right",out placement))return true;
-                // Keep the upper strip anchored to the food even when the
-                // food is close to the right edge; clamp only horizontally.
-                float left=Math.Max(screen.Left+gap,Math.Min(food.Left,screen.Right-gap-width));
-                if(TryCandidate(left,food.Top+gap+height,width,height,size,step,"above",out placement))return true;
-                if(TryCandidate(food.Left-gap-width,food.Top,width,height,size,step,"left",out placement))return true;
-            }
-            return false;
+            if(!screen.Valid || !food.Valid || columns<1 || rows<1 || !(size>0) || !(step>=size) || !(gap>0) ||
+                float.IsInfinity(size) || float.IsInfinity(step) || float.IsInfinity(gap))return false;
+            float width=RowWidth(columns,size,step),height=StripHeight(rows,size,step);
+            float bottomAlignedTop=food.Bottom+height;
+            if(TryCandidate(food.Right+gap,bottomAlignedTop,"right",out placement))return true;
+            if(TryCandidate(food.Left-gap-width,bottomAlignedTop,"left",out placement))return true;
+            // Keep the full-size strip anchored to the food even when the
+            // meters obstruct both sides; do not make the icons unreadable.
+            float left=Math.Max(screen.Left,Math.Min(food.Left,screen.Right-width));
+            return TryCandidate(left,food.Top+gap+height,"above",out placement);
 
-            bool TryCandidate(float x,float y,float width,float height,float size,float step,string side,out FoodDock dock)
+            bool TryCandidate(float x,float y,string side,out FoodDock dock)
             {
                 dock=default;
                 var area=new DockBounds(x,y-height,x+width,y);
-                if(!screen.Contains(area,gap) || area.Overlaps(food,gap-.01f) || area.Overlaps(meters,gap-.01f))return false;
+                if(!screen.Contains(area,-.01f) || area.Overlaps(food,gap-.01f) || area.Overlaps(meters,gap-.01f))return false;
                 dock=new FoodDock(x,y,size,step,side);return true;
             }
         }

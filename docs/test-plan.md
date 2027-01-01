@@ -140,3 +140,6 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 ## 0.1.42
 - With compatible ValheimHUD enabled, check 1–8 quick slots with one/two rows, both saved native Top/Bottom positions, food icon sizes and offsets, screen resolution/scale changes and large resource bars. Dock beside the food column when room permits; avoid the resource bars, fallback above/left or smaller if needed. Disable the custom player HUD or uninstall ValheimHUD and verify saved native placement resumes. Toggle inventory/chest/station, death/loading/portal and HUD settings; no duplicate strip or binding/appearance regressions.
 - Bind damaged and repaired weapons/tools and stackable food, use tools until damaged or broken and repair them. Fully repaired, non-durable and empty slots must not show a durability track; damaged/broken tools must.
+
+## 0.1.43
+- With ValheimHUD active, test 1–8 quick slots with one/two rows: the lower edge stays level with the food column, and changing food icon size/offset only moves the anchor, not the native-sized quick cells or their spacing. Compare against vanilla HUD at multiple canvas scales/resolutions; crowded docking falls back without shrinking. Check the original durability fix remains in effect.

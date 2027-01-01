@@ -502,7 +502,8 @@ namespace ValheimInventory
         // reference, no patch of its player HUD and no requirement to install
         // it. Keep the strip in the same canvas to inherit live scale/offsets
         // and avoid a circular obstacle negotiation with the native HUD.
-        private bool TryFoodDock(int columns,int rows,out RectTransform parent,out QuickSlotLayout.FoodDock dock)
+        private bool TryFoodDock(RectTransform nativeBar,float nativePitch,int columns,int rows,
+            out RectTransform parent,out QuickSlotLayout.FoodDock dock)
         {
             parent=null;dock=default;
             if(!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("asboldyrev.valheim.hud",out var info) ||
@@ -526,9 +527,23 @@ namespace ValheimInventory
                 meters=UnityEngine.Rect.MinMaxRect(Mathf.Min(meters.xMin,element.xMin),Mathf.Min(meters.yMin,element.yMin),
                     Mathf.Max(meters.xMax,element.xMax),Mathf.Max(meters.yMax,element.yMax));
             }
+            // The native hotbar and the Core HUD can use different
+            // Canvas scales. Project the original cell pitch through screen
+            // space, then convert it to the destination canvas. Changing
+            // food icon size only changes the anchor, not our cell size.
+            var sourceCanvas=nativeBar.GetComponentInParent<Canvas>()?.rootCanvas;
+            if(sourceCanvas==null)return false;
+            var targetCanvas=canvas.rootCanvas;
+            var sourceCamera=sourceCanvas.renderMode==RenderMode.ScreenSpaceOverlay?null:sourceCanvas.worldCamera;
+            var targetCamera=targetCanvas.renderMode==RenderMode.ScreenSpaceOverlay?null:targetCanvas.worldCamera;
+            var start=RectTransformUtility.WorldToScreenPoint(sourceCamera,nativeBar.TransformPoint(Vector3.zero));
+            var end=RectTransformUtility.WorldToScreenPoint(sourceCamera,nativeBar.TransformPoint(Vector3.right*nativePitch));
+            if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(customHudRoot,start,targetCamera,out var first) ||
+                !RectTransformUtility.ScreenPointToLocalPointInRectangle(customHudRoot,end,targetCamera,out var second))return false;
+            float pitch=Mathf.Abs(second.x-first.x);
+            if(!(pitch>1f) || float.IsInfinity(pitch))return false;
             if(!QuickSlotLayout.TryFoodDock(DockBounds(customHudRoot.rect),DockBounds(foods),DockBounds(meters),
-                columns,rows,out dock))return false;
-            parent=customHudRoot;
+                columns,rows,pitch*.86f,pitch*.94f,pitch*.12f,out dock))return false;
             return true;
         }
 
@@ -552,7 +567,7 @@ namespace ValheimInventory
             float size=pitch*.86f,step=pitch*.94f,gap=pitch*.12f;
             int columns=QuickSlotLayout.HudColumns(owner.Count,owner.HudRows);
             int rows=QuickSlotLayout.RowCount(owner.Count,columns);
-            if(TryFoodDock(columns,rows,out var foodParent,out var dock))
+            if(TryFoodDock(barRect,nativePitch,columns,rows,out var foodParent,out var dock))
             {
                 var foodSkin=ReadHudSkin(bar);
                 Ensure(hud,foodParent,dock.Size,dock.Step,foodSkin?.Key??barRect.GetComponentInChildren<TMP_Text>(true),

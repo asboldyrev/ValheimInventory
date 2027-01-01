@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.43 (experimental)
+- Align the gameplay quick-slot strip to the bottom of the ValheimHUD food column; extra rows grow upward. Use the original native quick-slot sizing and spacing, converted through screen coordinates, independent of food icon size. Alternative docks never shrink the cells.
+
 ## 0.1.42 (experimental)
 - Dock gameplay quick slots beside the active ValheimHUD food column: same canvas and scale, follow live food offsets and icon size, retain configured row count, avoid resource meters and screen bounds. Fall back to the existing native position when no compatible dock is available.
 - Hide durability tracks on fully repaired items; retain damaged and broken tool indicators.
