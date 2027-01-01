@@ -47,6 +47,8 @@ namespace ValheimInventory
             internal TMP_Text Key, Amount;
         }
         private NativeHudSkin nativeHudSkin;
+        private RectTransform customHudRoot;
+        private float nextFoodSearch;
         private bool amountWithMaximum=true;
         private readonly QuickSlots owner;
         private readonly Strip hud = new Strip(), inventory = new Strip();
@@ -408,10 +410,11 @@ namespace ValheimInventory
                 if(cell.DurabilityTrack!=null)
                 {
                     bool durable=item!=null && item.m_shared!=null && item.m_shared.m_useDurability;
-                    cell.DurabilityTrack.gameObject.SetActive(durable);
-                    if(durable)
+                    float fraction=durable?Mathf.Clamp01(item.GetDurabilityPercentage()):1f;
+                    bool showDurability=QuickSlotLayout.ShowDurability(durable,fraction);
+                    cell.DurabilityTrack.gameObject.SetActive(showDurability);
+                    if(showDurability)
                     {
-                        float fraction=Mathf.Clamp01(item.GetDurabilityPercentage());
                         Place(cell.DurabilityFill.rectTransform,0,0,cell.DurabilityTrack.rectTransform.rect.width*fraction,
                             cell.DurabilityTrack.rectTransform.rect.height);
                     }
@@ -492,6 +495,43 @@ namespace ValheimInventory
             return true;
         }
 
+        private static QuickSlotLayout.DockBounds DockBounds(UnityEngine.Rect rect)
+            =>new QuickSlotLayout.DockBounds(rect.xMin,rect.yMin,rect.xMax,rect.yMax);
+
+        // Soft integration with ValheimHUD's existing Core canvas. No assembly
+        // reference, no patch of its player HUD and no requirement to install
+        // it. Keep the strip in the same canvas to inherit live scale/offsets
+        // and avoid a circular obstacle negotiation with the native HUD.
+        private bool TryFoodDock(int columns,int rows,out RectTransform parent,out QuickSlotLayout.FoodDock dock)
+        {
+            parent=null;dock=default;
+            if(!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("asboldyrev.valheim.hud",out var info) ||
+                info.Instance==null || !info.Instance.isActiveAndEnabled)return false;
+            if(customHudRoot==null && Time.unscaledTime>=nextFoodSearch)
+            {
+                nextFoodSearch=Time.unscaledTime+.25f;
+                customHudRoot=GameObject.Find("ValheimHUD player")?.transform as RectTransform;
+            }
+            if(customHudRoot==null || !customHudRoot.gameObject.activeInHierarchy)return false;
+            var canvas=customHudRoot.GetComponent<Canvas>();
+            if(canvas==null || !canvas.isActiveAndEnabled)return false;
+            parent=customHudRoot; // active even if geometry is temporarily unavailable
+            var food=customHudRoot.Find("Food column") as RectTransform;
+            var resources=customHudRoot.Find("Player resources") as RectTransform;
+            if(!BoundsIn(food,customHudRoot,out var foods) || !BoundsIn(resources,customHudRoot,out var meters))return false;
+            // External icon plates may extend outside their meter parent.
+            foreach(var rect in resources.GetComponentsInChildren<RectTransform>(false))
+            {
+                if(!BoundsIn(rect,customHudRoot,out var element))continue;
+                meters=UnityEngine.Rect.MinMaxRect(Mathf.Min(meters.xMin,element.xMin),Mathf.Min(meters.yMin,element.yMin),
+                    Mathf.Max(meters.xMax,element.xMax),Mathf.Max(meters.yMax,element.yMax));
+            }
+            if(!QuickSlotLayout.TryFoodDock(DockBounds(customHudRoot.rect),DockBounds(foods),DockBounds(meters),
+                columns,rows,out dock))return false;
+            parent=customHudRoot;
+            return true;
+        }
+
         private void TickHud(Inventory inv)
         {
             var root=Hud.instance;
@@ -512,7 +552,22 @@ namespace ValheimInventory
             float size=pitch*.86f,step=pitch*.94f,gap=pitch*.12f;
             int columns=QuickSlotLayout.HudColumns(owner.Count,owner.HudRows);
             int rows=QuickSlotLayout.RowCount(owner.Count,columns);
-            bool bottom=owner.HudPosition==QuickSlotHudPosition.Bottom;
+            if(TryFoodDock(columns,rows,out var foodParent,out var dock))
+            {
+                var foodSkin=ReadHudSkin(bar);
+                Ensure(hud,foodParent,dock.Size,dock.Step,foodSkin?.Key??barRect.GetComponentInChildren<TMP_Text>(true),
+                    false,rowStep:dock.Step,hudSkin:foodSkin);
+                hud.Root.pivot=new Vector2(0,1);
+                hud.Root.localPosition=new Vector3(dock.X,dock.Y,0);
+                hud.Root.gameObject.SetActive(true);
+                owner.ReportLayout("ValheimHUD food ("+dock.Side+"); "+rows+" row(s), "+columns+" column(s)");
+                Update(hud,inv,false);
+                return;
+            }
+            // If docking is impossible while the custom HUD is active, use
+            // the top strip instead of feeding a bottom obstacle back into
+            // the HUD's own avoidance logic and creating a layout loop.
+            bool bottom=foodParent==null && owner.HudPosition==QuickSlotHudPosition.Bottom;
             float x=0f,y=0f,center=0f;
             string anchor=null;
             if (bottom && BottomAnchor(root,parent,pitch,out float right,out center,out anchor))
@@ -556,7 +611,8 @@ namespace ValheimInventory
                     y=origin.y-pitch*1.08f;
                     anchor="hotbar fallback";
                 }
-                if (owner.HudPosition==QuickSlotHudPosition.Bottom) anchor="bottom unavailable; "+anchor;
+                if(foodParent!=null) anchor="ValheimHUD dock unavailable; "+anchor;
+                else if (owner.HudPosition==QuickSlotHudPosition.Bottom) anchor="bottom unavailable; "+anchor;
             }
             var skin=ReadHudSkin(bar);
             Ensure(hud,parent,size,step,skin?.Key??barRect.GetComponentInChildren<TMP_Text>(true),false,rowStep:step,hudSkin:skin);
@@ -626,3 +682,4 @@ namespace ValheimInventory
         public void Dispose() => Hide();
     }
 }
+

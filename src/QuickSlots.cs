@@ -37,8 +37,8 @@ namespace ValheimInventory
             count = config.Bind("Quick slots", "Count", 3, new ConfigDescription("Number of virtual shortcuts, not extra inventory cells.", new AcceptableValueRange<int>(0, QuickSlotBinding.Maximum)));
             var section = registration.AddSection(() => ModCore.Translate("Quick slots","Быстрые слоты","Schnellplätze"));
             section.AddSlider(count, () => ModCore.Translate("Slot count","Количество слотов","Anzahl der Plätze"), 0, QuickSlotBinding.Maximum);
-            hudPosition = config.Bind("Quick slots", "HUD position", QuickSlotHudPosition.Top, "Top below the main hotbar or Bottom beside the health / guardian power HUD.");
-            section.AddChoice(hudPosition, () => ModCore.Translate("HUD position","Положение на экране","HUD-Position"),
+            hudPosition = config.Bind("Quick slots", "HUD position", QuickSlotHudPosition.Top, "Top below the main hotbar or Bottom beside the health / guardian power HUD. A visible ValheimHUD food column takes priority.");
+            section.AddChoice(hudPosition, () => ModCore.Translate("HUD position (without ValheimHUD)","Положение (без ValheimHUD)","HUD-Position (ohne ValheimHUD)"),
                 new[] { QuickSlotHudPosition.Top, QuickSlotHudPosition.Bottom },
                 v => v == QuickSlotHudPosition.Top
                     ? ModCore.Translate("Top (below hotbar)","Сверху (под панелью)","Oben (unter Schnellleiste)")
@@ -204,3 +204,4 @@ namespace ValheimInventory
         public void Dispose() => display.Dispose();
     }
 }
+

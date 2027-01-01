@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.42 (experimental)
+- Dock gameplay quick slots beside the active ValheimHUD food column: same canvas and scale, follow live food offsets and icon size, retain configured row count, avoid resource meters and screen bounds. Fall back to the existing native position when no compatible dock is available.
+- Hide durability tracks on fully repaired items; retain damaged and broken tool indicators.
+
 ## 0.1.41 (experimental)
 - Fix intermittent first-hover tooltip wrapping/overflow: measure an active invisible unwrapped layout before sizing the wrapped text, then verify the rendered mesh height. Apply to both sort and filter hints.
 - Persist selected recipe types, subcategories and biomes per station type, independently of G/L and across restarts. Search text stays temporary. Save explicit changes only; ignore malformed config safely and test serialization.

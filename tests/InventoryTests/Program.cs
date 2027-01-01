@@ -292,6 +292,32 @@ foreach (var preference in new[]{QuickSlotHudRows.One,QuickSlotHudRows.Two})
 }
 Check(QuickSlotLayout.HudColumns(8,QuickSlotHudRows.Two)==4,"Maximum slots are 4+4");
 Check(QuickSlotLayout.HudColumns(5,QuickSlotHudRows.Two)==3,"Odd counts are balanced 3+2");
+Check(!QuickSlotLayout.ShowDurability(true,1f),"Fully repaired tool hides the track");
+Check(!QuickSlotLayout.ShowDurability(true,1.001f),"Over-full durability hides the track");
+Check(QuickSlotLayout.ShowDurability(true,.999f),"Minor wear shows durability");
+Check(QuickSlotLayout.ShowDurability(true,0f),"Broken tool shows empty track");
+Check(!QuickSlotLayout.ShowDurability(false,.5f) && !QuickSlotLayout.ShowDurability(true,float.NaN),"No invalid or non-durable track");
+var dockScreen=new QuickSlotLayout.DockBounds(0,0,1920,1080);
+var dockFood=new QuickSlotLayout.DockBounds(20,16,84,216);
+var dockMeters=new QuickSlotLayout.DockBounds(620,16,1300,140);
+for(int n=1;n<=8;n++)
+foreach(var pref in new[]{QuickSlotHudRows.One,QuickSlotHudRows.Two})
+{
+    int cols=QuickSlotLayout.HudColumns(n,pref), rr=QuickSlotLayout.RowCount(n,cols);
+    Check(QuickSlotLayout.TryFoodDock(dockScreen,dockFood,dockMeters,cols,rr,out var dock),"Food dock fits ordinary HUD");
+    Check(dock.Side=="right"&&dock.X>dockFood.Right&&dock.Y==dockFood.Top&&dock.Size==dockFood.Width,"Follow food column top-right and match size");
+    var area=new QuickSlotLayout.DockBounds(dock.X,dock.Y-QuickSlotLayout.StripHeight(rr,dock.Size,dock.Step),
+        dock.X+QuickSlotLayout.RowWidth(cols,dock.Size,dock.Step),dock.Y);
+    Check(dockScreen.Contains(area,0)&&!area.Overlaps(dockFood,0)&&!area.Overlaps(dockMeters,0),"Dock avoids all measured rectangles");
+}
+var shiftedFood=new QuickSlotLayout.DockBounds(300,120,380,368);
+Check(QuickSlotLayout.TryFoodDock(dockScreen,shiftedFood,dockMeters,3,1,out var shiftedDock)&&
+    shiftedDock.Size==80&&shiftedDock.X>380&&shiftedDock.Y==368,"Follow custom food position and size");
+var dockObstacle=new QuickSlotLayout.DockBounds(90,20,1800,216);
+Check(QuickSlotLayout.TryFoodDock(dockScreen,dockFood,dockObstacle,4,2,out var upper)&&upper.Side=="above"&&
+    upper.Y-QuickSlotLayout.StripHeight(2,upper.Size,upper.Step)>dockObstacle.Top,"Fallback above avoids crowded right side");
+var smallScreen=new QuickSlotLayout.DockBounds(0,0,100,150);
+Check(!QuickSlotLayout.TryFoodDock(smallScreen,new QuickSlotLayout.DockBounds(10,4,74,148),default,8,2,out _),"Impossible dock safely uses native fallback");
 Console.WriteLine("Quick-slot visual layout tests passed.");
 
 

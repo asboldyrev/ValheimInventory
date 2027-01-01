@@ -15,6 +15,67 @@ namespace ValheimInventory
         internal static string StackLabel(int current,int maximum,bool includeMaximum,bool spaced=false)
             => current<=0 || maximum<=1 ? "" : includeMaximum?current+(spaced?" / ":"/")+maximum:current.ToString();
 
+        // The native hotbar omits the durability indicator for fully
+        // repaired items. Broken items still have a visible empty track.
+        internal static bool ShowDurability(bool durable,float fraction)
+            => durable && !float.IsNaN(fraction) && fraction<1f;
+
+        internal struct DockBounds
+        {
+            internal readonly float Left,Bottom,Right,Top;
+            internal DockBounds(float left,float bottom,float right,float top)
+            {Left=left;Bottom=bottom;Right=right;Top=top;}
+            internal float Width=>Right-Left;
+            internal float Height=>Top-Bottom;
+            internal bool Valid=>Width>0 && Height>0;
+            internal bool Contains(DockBounds other,float gap)
+                =>other.Left>=Left+gap && other.Right<=Right-gap &&
+                    other.Bottom>=Bottom+gap && other.Top<=Top-gap;
+            internal bool Overlaps(DockBounds other,float gap)
+                =>other.Valid && Left<other.Right+gap && Right>other.Left-gap &&
+                    Bottom<other.Top+gap && Top>other.Bottom-gap;
+        }
+        internal struct FoodDock
+        {
+            internal readonly float X,Y,Size,Step;
+            internal readonly string Side;
+            internal FoodDock(float x,float y,float size,float step,string side)
+            {X=x;Y=y;Size=size;Step=step;Side=side;}
+        }
+        // Work in the actual food canvas's logical units. Prefer the
+        // top-aligned strip at the right of the food column; if the player
+        // meters or screen edge obstruct it, try directly above the column.
+        // Preserve the user's one/two-row shape and never overlap food or
+        // the actual visible player resource geometry.
+        internal static bool TryFoodDock(DockBounds screen,DockBounds food,DockBounds meters,
+            int columns,int rows,out FoodDock placement)
+        {
+            placement=default;
+            if(!screen.Valid || !food.Valid || columns<1 || rows<1 || food.Width<24)return false;
+            float baseSize=food.Width,gap=Math.Max(4f,baseSize*.075f);
+            for(int i=20;i>=11;i--)
+            {
+                float size=baseSize*i/20f,step=size+gap;
+                if(size<24)break;
+                float width=RowWidth(columns,size,step),height=StripHeight(rows,size,step);
+                if(TryCandidate(food.Right+gap,food.Top,width,height,size,step,"right",out placement))return true;
+                // Keep the upper strip anchored to the food even when the
+                // food is close to the right edge; clamp only horizontally.
+                float left=Math.Max(screen.Left+gap,Math.Min(food.Left,screen.Right-gap-width));
+                if(TryCandidate(left,food.Top+gap+height,width,height,size,step,"above",out placement))return true;
+                if(TryCandidate(food.Left-gap-width,food.Top,width,height,size,step,"left",out placement))return true;
+            }
+            return false;
+
+            bool TryCandidate(float x,float y,float width,float height,float size,float step,string side,out FoodDock dock)
+            {
+                dock=default;
+                var area=new DockBounds(x,y-height,x+width,y);
+                if(!screen.Contains(area,gap) || area.Overlaps(food,gap-.01f) || area.Overlaps(meters,gap-.01f))return false;
+                dock=new FoodDock(x,y,size,step,side);return true;
+            }
+        }
+
         internal struct HudTint
         {
             internal readonly float R,G,B,A;
@@ -58,3 +119,4 @@ namespace ValheimInventory
             => requestedWidth <= 0f ? 1f : Math.Max(0f,Math.Min(1f,available/requestedWidth));
     }
 }
+
