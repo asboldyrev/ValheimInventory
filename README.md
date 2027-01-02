@@ -6,6 +6,8 @@ Keep equipment organized, use configurable quick slots, sort and consolidate sta
 
 Version **1.0.0** is the first public release.
 
+Screenshots show ValheimInventory in use alongside the optional ValheimHUD and ValheimNavigation mods.
+
 ## Features
 
 ### Inventory and equipment
@@ -18,6 +20,10 @@ Version **1.0.0** is the first public release.
 - Independent sorting and stack combining for the opened chest or other supported ordinary container. No nearby-container scanning or remote ownership changes.
 - Optional manual cell locks, including a separate setting to reserve empty locked cells during supported automatic additions.
 
+![Inventory with equipment, quick slots, slot locks and a separate chest toolbar](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/inventory-and-container.webp)
+
+[Alternative inventory layout without the equipment sidebar](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/inventory-without-sidebar.webp)
+
 ### Virtual quick slots
 
 Configure **0–8** shortcuts for existing inventory cells. Three are enabled by default (F6, F7 and F8); additional keys can be assigned in settings.
@@ -29,6 +35,8 @@ Configure **0–8** shortcuts for existing inventory cells. Three are enabled by
 
 Bindings refer to **cells, not individual items**. An empty cell does nothing; moving a different item into a bound cell changes what the shortcut uses.
 
+[Quick-slot configuration screenshot](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/quick-slot-settings.webp)
+
 ### Crafting interface
 
 - Core-themed hand crafting and crafting stations, with a choice of native-style list or compact icon grid.
@@ -38,6 +46,14 @@ Bindings refer to **cells, not individual items**. An empty cell does nothing; m
 - Recipe favorites: click the star beside the selected recipe; use the star in the toolbar to show favorites only.
 - Native crafting, upgrading, repairing and recipe availability remain under the game's control.
 
+**List view**
+
+![Forge recipes in list view with sorting and biome filters](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/crafting-list.webp)
+
+**Grid view**
+
+![Forge recipes in compact grid view](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/crafting-grid.webp)
+
 ### Pinned recipes, upgrades and building plans
 
 1. Select a creation recipe and click the pin beside its favorite star.
@@ -46,11 +62,31 @@ Bindings refer to **cells, not individual items**. An empty cell does nothing; m
 4. In **Materials**, view the combined inventory/required ingredient counts for all active plans.
 5. In **Sets**, save the current plan under a name, then activate it again later. Choose Add or Replace when an active plan already exists.
 
+**Active recipes and reusable sets**
+
+![Pinned recipes with editable output quantities](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/pinned-recipes.webp)
+
+![Named recipe sets with a hover preview of their contents](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/saved-sets.webp)
+
 To plan equipment upgrades, select an item in **Upgrade**, pin it and choose the target quality in the same editor. The material list includes the requirements of every remaining upgrade level. Each confirmed upgrade updates the plan until the goal is reached.
+
+**Upgrade planning**
+
+![Pinned staff upgrade with a target quality of 4](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/upgrade-goals.webp)
+
+![Combined material requirements for all remaining upgrade levels](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/upgrade-materials.webp)
 
 To pin a building, open the native building menu, hover over a piece and press **Alt+P** (configurable). A pin badge identifies planned pieces; successful local placements reduce the remaining count.
 
+![Pinned building pieces and compact material tracker beside the building menu](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/building-plans.webp)
+
 The compact resource HUD displays missing materials first, updates as crafting and construction progress, and moves to measured free space beside open windows or below the minimap. It hides when there is no active plan, when the full editor is open or when the game's modal UI needs the space.
+
+**Adaptive resource tracker**
+
+![Compact materials tracker beside the crafting window](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/materials-inventory.webp)
+
+![In-game resource checklist below the minimap](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/materials-hud.webp)
 
 Saved sets preserve their original targets independently of active progress. When adding a set, ordinary quantities are combined; matching upgrade goals keep the higher target rather than adding levels.
 
@@ -90,6 +126,8 @@ Open **Escape → Mod settings → ValheimInventory** in a loaded world. The int
 Global recipe sorting toggles are off by default. Local sorting/filter choices, slot locks, shortcut bindings, favorites, active plans and saved sets are persisted in the local BepInEx configuration and shared across characters on that installation.
 
 Config: `BepInEx/config/asboldyrev.valheim.inventory.cfg`.
+
+![In-game settings for inventory, crafting and building shortcuts](https://raw.githubusercontent.com/asboldyrev/ValheimInventory/release/1.0.0/docs/screenshots/settings.webp)
 
 ## Compatibility and limitations
 
