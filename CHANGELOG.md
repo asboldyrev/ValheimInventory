@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.51 (experimental)
+- Show a small gold Lucide pin badge on pinned building tiles in the native build menu, updating against each tile's current piece identity after tab/tool changes, pin toggles and completed targets. The badge is non-interactive, uses no native favorite state and normally docks in the lower-right corner.
+- Keep the shortcut and progress tracking independent if rendering indicators is unavailable.
+
 ## 0.1.50 (experimental)
 - Add a configurable Core hotkey (Alt+P by default) for pinning/unpinning the actual native building-menu recipe under the pointer. Show a short localized notification; leave native selection and favorites unchanged.
 - Track construction targets by stable prefab identity alongside crafting targets, with quantity editing, persistent reusable sets, native piece icons and aggregated fixed materials.

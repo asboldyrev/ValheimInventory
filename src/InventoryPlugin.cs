@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.50";
+        public const string Version = "0.1.51";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -168,6 +168,7 @@ namespace ValheimInventory
 
         private void TickCrafting()
         {
+            buildingPins?.TickBadges();
             if(crafting==null || craftingFailed || declutterPresent)return;
             try
             {
@@ -221,7 +222,7 @@ namespace ValheimInventory
             catch (Exception e) { quickViewFailed = true; quickSlots.Hide(); Logger.LogWarning("Quick slot display disabled: " + e); }
         }
 
-        private void OnDisable() { crafting?.Restore(); view?.Restore(); quickSlots?.Hide(); }
+        private void OnDisable() { buildingPins?.HideBadges(); crafting?.Restore(); view?.Restore(); quickSlots?.Hide(); }
         private void OnDestroy() { buildingPins?.Dispose(); craftProgress?.Dispose(); crafting?.Dispose(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
     }
 }

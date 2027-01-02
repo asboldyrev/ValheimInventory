@@ -24,6 +24,10 @@ namespace ValheimInventory
         private readonly Type inputType=AccessTools.TypeByName("UIInputHandler");
         private readonly MethodInfo getPiece=AccessTools.Method(typeof(Player),"GetPiece",new[]{typeof(Vector2Int)});
         private readonly List<RaycastResult> hits=new List<RaycastResult>();
+        private readonly BuildPinBadges badges=new BuildPinBadges();
+        private readonly HashSet<RectTransform> wantedBadges=new HashSet<RectTransform>();
+        private float nextBadgeRefresh;
+        private bool badgeFailed;
         private Harmony harmony;
         private bool inputFailed,progressFailed,noticeFailed;
         private static NativeBuildingPins current;
@@ -83,6 +87,77 @@ namespace ValheimInventory
             return null;
         }
 
+        // Resolve the same native piece definition used by hover, for each
+        // currently displayed tile. A reused cell is never treated as pinned
+        // just because that position showed a pinned piece on the last tab.
+        private void WantBadge(Component tile,Piece piece)
+        {
+            if(tile==null||piece==null||!(tile.transform is RectTransform rect)||!tile.gameObject.activeInHierarchy)return;
+            string key=NativeBuildPieces.Key(piece);
+            if(key!=null&&preferences.Pins.Find(key)!=null)wantedBadges.Add(rect);
+        }
+
+        internal void HideBadges()
+        {
+            badges.Clear();wantedBadges.Clear();nextBadgeRefresh=0;
+        }
+
+        internal void TickBadges()
+        {
+            if(badgeFailed)return;
+            try
+            {
+                var player=Player.m_localPlayer;var hud=Hud.instance;
+                if(!enabled()||Blocked(player)||hud==null||!preferences.Pins.Items.Any(p=>p.IsBuilding))
+                {HideBadges();return;}
+                var modern=buildUi?.GetValue(hud) as Component;
+                bool modernVisible=modern!=null&&modern.gameObject.activeInHierarchy;
+                bool nativeVisible=Hud.IsPieceSelectionVisible();
+                if(!modernVisible&&!nativeVisible){HideBadges();return;}
+                if(Time.realtimeSinceStartup<nextBadgeRefresh)return;
+                nextBadgeRefresh=Time.realtimeSinceStartup+.10f;
+                wantedBadges.Clear();
+                bool modernResolved=false;
+                if(buttonType!=null&&(modernVisible||nativeVisible))
+                {
+                    var property=AccessTools.Property(buttonType,"Piece");
+                    if(property?.PropertyType==typeof(Piece))
+                    {
+                        var scope=modernVisible?modern:(Component)hud;
+                        foreach(var button in scope.GetComponentsInChildren(buttonType,false))
+                        {
+                            if(button==null||button is Behaviour behaviour&&!behaviour.isActiveAndEnabled)continue;
+                            var piece=property.GetValue(button,null) as Piece;
+                            if(piece==null)continue;
+                            modernResolved=true;WantBadge(button,piece);
+                        }
+                    }
+                }
+                if(!modernResolved&&nativeVisible&&inputType!=null&&getPiece!=null&&getPiece.ReturnType==typeof(Piece)&&
+                    icons?.GetValue(hud) is IList list)
+                {
+                    var grid=AccessTools.Method(typeof(Hud),"GetSelectedGrid",new[]{inputType});
+                    if(grid!=null&&grid.ReturnType==typeof(Vector2Int))
+                        foreach(var entry in list)
+                        {
+                            if(entry==null)continue;
+                            var go=EquipmentPreview.Read(entry,"m_go") as GameObject;
+                            if(go==null||!go.activeInHierarchy)continue;
+                            var handler=go.GetComponent(inputType)??go.GetComponentInChildren(inputType,false);
+                            if(handler==null||!(grid.Invoke(hud,new object[]{handler}) is Vector2Int coordinate)||
+                                coordinate.x<0||coordinate.y<0)continue;
+                            WantBadge(go.transform,getPiece.Invoke(player,new object[]{coordinate}) as Piece);
+                        }
+                }
+                badges.Refresh(wantedBadges);
+            }
+            catch(Exception e)
+            {
+                badgeFailed=true;HideBadges();
+                log("Building pin indicators unavailable: "+e.Message);
+            }
+        }
+
         internal void ToggleHovered()
         {
             if(inputFailed||!enabled()||textFocused())return;
@@ -95,6 +170,7 @@ namespace ValheimInventory
                 string key=NativeBuildPieces.Key(piece);
                 bool remove=preferences.Pins.Find(key)!=null;
                 if(!preferences.ToggleBuilding(piece))return;
+                nextBadgeRefresh=0;
                 if(!noticeFailed)
                 {
                     try
@@ -139,7 +215,8 @@ namespace ValheimInventory
             {
                 if(!tracker.enabled())return;
                 string key=NativeBuildPieces.Key(__0);
-                if(key!=null&&tracker.preferences.Pins.Find(key)!=null)tracker.preferences.Complete(key,1);
+                if(key!=null&&tracker.preferences.Pins.Find(key)!=null&&tracker.preferences.Complete(key,1))
+                    tracker.nextBadgeRefresh=0;
             }
             catch(Exception e){tracker.progressFailed=true;tracker.log("Building pin progress disabled: "+e.Message);}
         }
@@ -147,6 +224,7 @@ namespace ValheimInventory
         {
             if(current==this)current=null;
             harmony?.UnpatchSelf();harmony=null;
+            badges.Dispose();wantedBadges.Clear();
         }
     }
 }
