@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.49 (experimental)
+- Render the pinned recipe editor and its non-interactive tooltips on one shared sorting canvas, keeping hints as the last sibling after opening, changing pages or switching tabs.
+- Show full localized recipe names when hovering either the recipe icon or the entire label/batch area, without expanding rows or intercepting quantity buttons.
+
 ## 0.1.48 (experimental)
 - Add a compact Sets tab for named, reusable snapshots of the current pinned recipes and target batch counts. Save, activate, rename and delete sets independently of crafting progress and favorites.
 - Activation into a non-empty active list offers Add (sum matching recipe quantities), Replace or Cancel. Completed recipes never mutate saved sets; duplicate names and excessive merged quantities are rejected without partial changes.

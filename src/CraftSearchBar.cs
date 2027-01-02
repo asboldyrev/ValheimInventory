@@ -21,8 +21,9 @@ namespace ValheimInventory
         private TMP_InputField input;
         private Button clear;
         private TextMeshProUGUI hint,empty,sortHint;
-        private RectTransform sortTip,tipHost;
-        private Canvas tipCanvas;
+        private RectTransform sortTip,tipHost,popupHost;
+        private Canvas popupCanvas;
+        private float nextLayerCheck;
         private CanvasGroup tipGroup;
         private string measuredHelp;
         private float measuredMaxWidth,measuredWidth,measuredHeight;
@@ -51,16 +52,21 @@ namespace ValheimInventory
         internal RectTransform Header=>header;
         internal RectTransform OverlayHost=>tipHost;
         internal void SetPinSpaceUnavailable(bool unavailable){pinSpaceUnavailable=unavailable;}
-        internal void PlacePopupLayer(Canvas layer)
+        internal RectTransform PopupHost=>popupHost;
+        internal void RaiseOverlay()
         {
-            if(tipHost==null||layer==null)return;
+            if(tipHost==null||popupCanvas==null)return;
             var baseCanvas=tipHost.GetComponent<Canvas>();
-            layer.sortingLayerID=baseCanvas.sortingLayerID;
+            popupCanvas.sortingLayerID=baseCanvas.sortingLayerID;
             int order=baseCanvas.sortingOrder;
             foreach(var canvas in tipHost.GetComponentsInChildren<Canvas>(false))
-                if(canvas!=layer&&canvas!=tipCanvas&&canvas.isActiveAndEnabled&&canvas.sortingLayerID==layer.sortingLayerID)
+                if(canvas!=popupCanvas&&!canvas.transform.IsChildOf(popupHost)&&canvas.isActiveAndEnabled&&
+                    canvas.sortingLayerID==popupCanvas.sortingLayerID)
                     order=Mathf.Max(order,canvas.sortingOrder);
-            layer.sortingOrder=Mathf.Min(32767,order+1);
+            int next=Mathf.Min(32767,order+1);
+            if(popupCanvas.sortingOrder!=next)popupCanvas.sortingOrder=next;
+            if(popupHost.GetSiblingIndex()!=tipHost.childCount-1)popupHost.SetAsLastSibling();
+            nextLayerCheck=Time.realtimeSinceStartup+.25f;
         }
         internal string Text=>input!=null?input.text:"";
         internal bool Focused=>input!=null && input.isFocused;
@@ -206,12 +212,19 @@ namespace ValheimInventory
             var rootCanvas=nativeCanvas!=null?nativeCanvas.rootCanvas:null;
             tipHost=rootCanvas!=null?rootCanvas.transform as RectTransform:null;
             if(tipHost==null)return;
-            sortTip=InventoryCellSkin.OpaqueWindow(tipHost,"ValheimInventory.RecipeSortTooltip");
+            // One sorting canvas for the interactive pin editor and its
+            // non-interactive hints. Separate override-sorting canvases can
+            // tie at Unity's order limit or be reordered by other UI. Within
+            // a single canvas normal sibling order is authoritative.
+            popupHost=Ui.Node(tipHost,"ValheimInventory.RecipeOverlay");
+            popupHost.pivot=tipHost.pivot;
+            Ui.Stretch(popupHost);
+            popupCanvas=popupHost.gameObject.AddComponent<Canvas>();
+            popupCanvas.overrideSorting=true;
+            popupHost.gameObject.AddComponent<GraphicRaycaster>();
+            sortTip=InventoryCellSkin.OpaqueWindow(popupHost,"ValheimInventory.RecipeSortTooltip");
             sortTip.gameObject.SetActive(false);
-            tipCanvas=sortTip.gameObject.AddComponent<Canvas>();
-            tipCanvas.overrideSorting=true;
-            tipCanvas.sortingLayerID=rootCanvas.sortingLayerID;
-            tipCanvas.sortingOrder=rootCanvas.sortingOrder;
+            RaiseOverlay();
             tipGroup=sortTip.gameObject.AddComponent<CanvasGroup>();
             tipGroup.interactable=false;tipGroup.blocksRaycasts=false;tipGroup.alpha=0;
             sortHint=ModCore.UI.Text(sortTip,"",TextRole.Caption,Tone.Ink,TextAlignmentOptions.Center,true);
@@ -337,11 +350,7 @@ namespace ValheimInventory
                 sortTip.sizeDelta=new Vector2(maxWidth,80);
                 if(opening)
                 {
-                    int order=tipHost.GetComponent<Canvas>().sortingOrder;
-                    foreach(var canvas in tipHost.GetComponentsInChildren<Canvas>(false))
-                        if(canvas!=tipCanvas && canvas.isActiveAndEnabled && canvas.sortingLayerID==tipCanvas.sortingLayerID)
-                            order=Mathf.Max(order,canvas.sortingOrder);
-                    tipCanvas.sortingOrder=Mathf.Min(32767,order+1);
+                    RaiseOverlay();
                     sortTip.SetAsLastSibling();
                     sortTip.gameObject.SetActive(true);
                 }
@@ -384,14 +393,10 @@ namespace ValheimInventory
                 measuredHeight=Mathf.Max(measuredHeight,finalHeight);
                 measuredHelp=help;measuredMaxWidth=maxWidth;
             }
-            // Re-evaluate the hovered overlay's layer for every target, not
-            // just when the tooltip first becomes visible. Both the pin editor
-            // and this tooltip live under the same canvas and the hint never
-            // participates in raycasting.
-            var anchorCanvas=target.GetComponentInParent<Canvas>();
-            if(anchorCanvas!=null&&anchorCanvas.sortingLayerID==tipCanvas.sortingLayerID&&anchorCanvas.sortingOrder>=tipCanvas.sortingOrder)
-                tipCanvas.sortingOrder=Mathf.Min(32767,anchorCanvas.sortingOrder+1);
-            if(sortTip.GetSiblingIndex()!=tipHost.childCount-1)sortTip.SetAsLastSibling();
+            // The editor and tooltip are siblings on the same sorting canvas.
+            // Reassert last-sibling order even after rebuilding a pin page or
+            // switching tabs, with no competing nested tooltip canvas.
+            if(sortTip.GetSiblingIndex()!=popupHost.childCount-1)sortTip.SetAsLastSibling();
             float w=measuredWidth,h=measuredHeight;
             var anchor=Bounds(target,tipHost);
             float scaledW=w*scale,scaledH=h*scale;
@@ -428,6 +433,8 @@ namespace ValheimInventory
             favoritesOnly=onlyFavorites;
             favoritesGlyph.sprite=StarSprite(favoritesOnly);
             FavoriteTint(favoritesButton,favoritesGlyph,favoritesOnly,enabled);
+            if(popupHost!=null&&(pinsOpen||sortTip.gameObject.activeSelf)&&Time.realtimeSinceStartup>=nextLayerCheck)
+                RaiseOverlay();
             UpdateSortTools(enabled,flags,local,known);
             if(input.interactable!=enabled)
             {
@@ -464,7 +471,7 @@ namespace ValheimInventory
         {
             Blur();inputGuard.Unbind(input);
             if(empty!=null)EquipmentPreview.DestroyNode(empty.rectTransform);
-            if(sortTip!=null)EquipmentPreview.DestroyNode(sortTip);
+            if(popupHost!=null)EquipmentPreview.DestroyNode(popupHost);
             if(header!=null)EquipmentPreview.DestroyNode(header);
             for(int i=undo.Count-1;i>=0;i--)undo[i]();
             undo.Clear();icons.Dispose();

@@ -96,13 +96,11 @@ namespace ValheimInventory
         }
         private void Build()
         {
-            // The editor and tooltip are siblings under the same root canvas,
-            // not nested under the crafting window's sorting / clipping group.
-            panel=InventoryCellSkin.OpaqueWindow(toolbar.OverlayHost,"ValheimInventory.RecipePins");
+            // No competing Canvas on the editor: its tooltip is a later
+            // sibling in the shared interactive crafting overlay.
+            panel=InventoryCellSkin.OpaqueWindow(toolbar.PopupHost,"ValheimInventory.RecipePins");
             panel.SetAsLastSibling();panel.GetComponent<Image>().raycastTarget=true;
-            var layer=panel.gameObject.AddComponent<Canvas>();layer.overrideSorting=true;
-            toolbar.PlacePopupLayer(layer);
-            panel.gameObject.AddComponent<GraphicRaycaster>();
+            toolbar.RaiseOverlay();
             float tabWidth=(width-2*Pad-24-9)/3;
             recipeTab=Tab(Pad,tabWidth,()=>SwitchView(View.Recipes),out recipeTabText);
             materialTab=Tab(Pad+tabWidth+3,tabWidth,()=>SwitchView(View.Materials),out materialTabText);
@@ -240,9 +238,11 @@ namespace ValheimInventory
                 string name=LocalName(recipe!=null&&recipe.m_item!=null?recipe.m_item.m_itemData.m_shared.m_name:pin.Name);
                 if(string.IsNullOrEmpty(name))name=Uri.UnescapeDataString(key.Split('|')[1]);
                 row.Name=Label(row.Root,name,nameX,0,nameWidth,21,TextAlignmentOptions.MidlineLeft);
-                // When a long title is clipped, retain its full localized name in the shared tooltip.
+                // The icon, truncated title and batch line share the complete
+                // localized name; the hover region stops before the controls.
                 var area=Ui.Node(row.Root,"Recipe label hover");
-                Place(area,nameX,0,nameWidth,21);var hit=area.gameObject.AddComponent<Image>();hit.color=new Color(0,0,0,0);hit.raycastTarget=true;
+                Place(area,0,0,Mathf.Max(1,minus-4),RowHeight-3);
+                var hit=area.gameObject.AddComponent<Image>();hit.color=Color.clear;hit.raycastTarget=true;
                 area.gameObject.AddComponent<SortButtonHover>().Changed=on=>toolbar.FilterHover(area,()=>name,on);
                 row.Batch=Label(row.Root,"",nameX,20,nameWidth,15,TextAlignmentOptions.MidlineLeft);
                 row.Batch.color=ModCore.UI.C(Tone.Muted);
