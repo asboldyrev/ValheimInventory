@@ -45,6 +45,12 @@ namespace ValheimInventory
             if(recipe==null||recipe.m_item==null)return false;
             return Change(()=>Pins.Toggle(CraftFavoritePreferences.Key(recipe),recipe.m_item.m_itemData.m_shared.m_name));
         }
+        internal bool ToggleUpgrade(Recipe recipe,ItemDrop.ItemData item)
+        {
+            if(!NativeUpgradePlans.Pinnable(recipe,item))return false;
+            return Change(()=>Pins.ToggleUpgrade(CraftFavoritePreferences.Key(recipe),item.m_shared.m_name,item.m_quality,item.m_shared.m_maxQuality));
+        }
+        internal bool AdvanceUpgrade(string key,int from,int to)=>Change(()=>Pins.AdvanceUpgrade(key,from,to));
         internal bool ToggleBuilding(Piece piece)
         {
             string key=NativeBuildPieces.Key(piece);
@@ -53,7 +59,7 @@ namespace ValheimInventory
         internal bool Complete(string key,int operations)=>Change(()=>Pins.Complete(key,operations));
         internal bool CompleteQuantity(string key,long units)=>Change(()=>Pins.CompleteQuantity(key,units));
         internal bool Remove(string key)=>Change(()=>Pins.Remove(key));
-        internal bool Quantity(string key,long quantity)=>Change(()=>Pins.SetQuantity(key,quantity));
+        internal bool Quantity(string key,long quantity)=>Change(()=>Pins.SetEditValue(key,quantity));
         internal bool Adjust(string key,int delta)=>Change(()=>Pins.Adjust(key,delta));
     }
 }

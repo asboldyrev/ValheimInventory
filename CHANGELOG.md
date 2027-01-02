@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.54 (experimental)
+- Pin equipment upgrades with the existing selected-recipe pin control in Upgrade. Edit the absolute target quality using the existing compact recipe editor, show current → target and cap at the native maximum.
+- Sum the native fixed ingredients at each destination quality and share the totals with the resource tab and adaptive HUD. Advance on confirmed successful native upgrades, independently of creation pins and favorites.
+- Support mixed upgrade, building and crafting goals in saved sets; duplicate upgrade goals merge by the higher target, not by additive quantity. Existing v1/v2 plans are supported, and v3 stores quality ranges. One goal per recipe and expected quality, without modifying item data.
+- Add regression tests for quality bounds, delivery, level-specific material totals, snapshots and merging.
+
 ## 0.1.53 (experimental)
 - Align the compact gameplay resource tracker to the actual right edge of the minimap, beneath the navigation legend; prefer fewer rows before moving to another safe dock.
 - Subtract the actual delivered output quantity from active recipe pins, including Shift multi-craft, existing stack growth and bonus output; calculate direct material totals from the remaining full batches. Preserve exact partial-batch progress in active pins and named sets, while still reading existing whole-batch configurations.

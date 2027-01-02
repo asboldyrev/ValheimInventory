@@ -68,8 +68,8 @@ namespace ValheimInventory
             foreach(var pin in pins.Items.Take(6))
             {
                 string name=LocalName(pin.Name);
-                if(string.IsNullOrEmpty(name))name=Uri.UnescapeDataString(pin.Key.Split('|')[1]);
-                lines.Add(name+" × "+pin.Quantity);
+                if(string.IsNullOrEmpty(name))name=pin.FallbackName;
+                lines.Add(pin.IsUpgrade?name+" ("+T("Lvl. ","Ур. ","St. ")+pin.QualityRange+")":name+" × "+pin.Quantity);
             }
             if(pins.Items.Count>6)lines.Add("… +"+(pins.Items.Count-6));
             return string.Join(Environment.NewLine,lines);

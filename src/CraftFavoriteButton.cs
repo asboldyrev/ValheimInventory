@@ -15,6 +15,7 @@ namespace ValheimInventory
         private readonly CraftFavoritePreferences preferences;
         private readonly CraftPinPreferences pins;
         private readonly Func<Recipe> selection,creation;
+        private readonly Func<ItemDrop.ItemData> upgrade;
         private readonly Action changed;
         private readonly Button button,pin;
         private readonly Image icon,pinIcon;
@@ -22,10 +23,10 @@ namespace ValheimInventory
         private bool reserved;
         private Recipe displayed;
         private string displayedKey,displayedPinKey;
-        internal CraftFavoriteButton(TMP_Text title,CraftSearchBar toolbar,CraftFavoritePreferences preferences,CraftPinPreferences pins,Func<Recipe> selection,Func<Recipe> creation,Action changed)
+        internal CraftFavoriteButton(TMP_Text title,CraftSearchBar toolbar,CraftFavoritePreferences preferences,CraftPinPreferences pins,Func<Recipe> selection,Func<Recipe> creation,Func<ItemDrop.ItemData> upgrade,Action changed)
         {
             this.title=title;this.toolbar=toolbar;this.preferences=preferences;this.pins=pins;
-            this.selection=selection;this.creation=creation;this.changed=changed;
+            this.selection=selection;this.creation=creation;this.upgrade=upgrade;this.changed=changed;
             button=Make("ValheimInventory.RecipeFavorite",Toggle,Help,out icon);
             pin=Make("ValheimInventory.RecipePin",TogglePin,PinHelp,out pinIcon);
         }
@@ -43,9 +44,16 @@ namespace ValheimInventory
         private string Help()=>displayed!=null&&preferences.Contains(displayed)
             ?ModCore.Translate("Remove from favorites","Убрать из избранного","Aus Favoriten entfernen")
             :ModCore.Translate("Add to favorites","В избранное","Zu Favoriten hinzufügen");
-        private string PinHelp()=>pins.Pins.Find(displayedPinKey)!=null
-            ?ModCore.Translate("Unpin recipe","Открепить рецепт","Rezept lösen")
-            :ModCore.Translate("Pin recipe (one batch)","Закрепить рецепт (одна партия)","Rezept anheften (eine Herstellung)");
+        private string PinHelp()
+        {
+            var active=pins.Pins.Find(displayedPinKey);
+            if(active!=null)return active.IsUpgrade
+                ?ModCore.Translate("Unpin upgrade","Открепить улучшение","Verbesserung lösen")+" ("+active.QualityRange+")"
+                :ModCore.Translate("Unpin recipe","Открепить рецепт","Rezept lösen");
+            if(displayedPinKey==CraftPins.UpgradeKey(displayedKey))
+                return ModCore.Translate("Pin upgrade (choose target level in recipe list)","Закрепить улучшение (целевой уровень в списке рецептов)","Verbesserung anheften (Zielstufe in Rezeptliste wählen)");
+            return ModCore.Translate("Pin recipe (one batch)","Закрепить рецепт (одна партия)","Rezept anheften (eine Herstellung)");
+        }
         private bool CanEdit(Button b)=>b.interactable&&InventoryGui.IsVisible()&&InventorySorter.CanEditInventory(Player.m_localPlayer);
         private void Toggle()
         {
@@ -58,8 +66,12 @@ namespace ValheimInventory
         {
             if(!CanEdit(pin))return;
             var recipe=creation();
-            if(recipe==null||CraftFavoritePreferences.Key(recipe)!=displayedPinKey)return;
-            pins.Toggle(recipe);
+            if(recipe!=null&&CraftFavoritePreferences.Key(recipe)==displayedPinKey){pins.Toggle(recipe);return;}
+            recipe=selection();var item=upgrade();
+            if(!NativeUpgradePlans.Pinnable(recipe,item)||
+                CraftPins.UpgradeKey(CraftFavoritePreferences.Key(recipe))!=displayedPinKey||
+                !(Player.m_localPlayer?.GetInventory()?.GetAllItems()?.Contains(item)??false))return;
+            pins.ToggleUpgrade(recipe,item);
         }
         private void ReleaseMargin()
         {
@@ -77,6 +89,7 @@ namespace ValheimInventory
             if(title==null||button==null)return;
             var recipe=selection();var created=creation();
             string key=CraftFavoritePreferences.Key(recipe),pinKey=CraftFavoritePreferences.Key(created);
+            if(pinKey==null&&NativeUpgradePlans.Pinnable(recipe,upgrade()))pinKey=CraftPins.UpgradeKey(key);
             var bounds=title.rectTransform.rect;
             float size=Mathf.Min(22,bounds.height);
             bool visible=key!=null&&title.isActiveAndEnabled&&title.gameObject.activeInHierarchy&&

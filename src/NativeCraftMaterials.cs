@@ -34,7 +34,8 @@ namespace ValheimInventory
         private static string PinName(CraftPins.Pin pin,Recipe recipe,Piece piece=null)
         {
             string token=piece?.m_name??recipe?.m_item?.m_itemData?.m_shared?.m_name??pin.Name;
-            return !string.IsNullOrEmpty(token)?Name(token):Uri.UnescapeDataString(pin.Key.Split('|')[1]);
+            string label=!string.IsNullOrEmpty(token)?Name(token):pin.FallbackName;
+            return pin.IsUpgrade?label+" ("+pin.QualityRange+")":label;
         }
         internal static NativeCraftMaterials Calculate(CraftPins pins,Inventory inventory)
         {
@@ -45,10 +46,11 @@ namespace ValheimInventory
             var buildings=NativeBuildPieces.Resolve(pins);
             foreach(var pin in pins.Items)
             {
-                recipes.TryGetValue(pin.Key,out var recipe);
+                recipes.TryGetValue(pin.RecipeKey,out var recipe);
                 buildings.TryGetValue(pin.Key,out var piece);
                 var resources=pin.IsBuilding?piece?.m_resources:recipe?.m_resources;
-                if(resources==null||(!pin.IsBuilding&&recipe.m_requireOnlyOneIngredient))
+                if(resources==null||(!pin.IsBuilding&&recipe.m_requireOnlyOneIngredient)||
+                    (pin.IsUpgrade&&pin.TargetQuality>(recipe?.m_item?.m_itemData?.m_shared?.m_maxQuality??0)))
                 {
                     snapshot.Omitted.Add(PinName(pin,recipe,piece));continue;
                 }
@@ -56,21 +58,25 @@ namespace ValheimInventory
                 // ingredient never produces a misleading partial total.
                 var ingredients=new List<KeyValuePair<ItemDrop.ItemData,int>>();
                 bool valid=true;
-                foreach(var resource in resources)
+                foreach(int quality in pin.RequiredQualities())
                 {
-                    if(resource==null||(!pin.IsBuilding&&resource.m_resItem==null))continue;
-                    int count=resource.GetAmount(1);
-                    if(count<=0)continue;
-                    var item=resource.m_resItem?.m_itemData;
-                    if(string.IsNullOrEmpty(item?.m_shared?.m_name)){valid=false;break;}
-                    ingredients.Add(new KeyValuePair<ItemDrop.ItemData,int>(item,count));
+                    foreach(var resource in resources)
+                    {
+                        if(resource==null||(!pin.IsBuilding&&!pin.IsUpgrade&&resource.m_resItem==null))continue;
+                        int count=resource.GetAmount(quality);
+                        if(count<=0)continue;
+                        var item=resource.m_resItem?.m_itemData;
+                        if(string.IsNullOrEmpty(item?.m_shared?.m_name)){valid=false;break;}
+                        ingredients.Add(new KeyValuePair<ItemDrop.ItemData,int>(item,count));
+                    }
+                    if(!valid)break;
                 }
                 if(!valid){snapshot.Omitted.Add(PinName(pin,recipe,piece));continue;}
                 foreach(var ingredient in ingredients)
                 {
                     string key=ingredient.Key.m_shared.m_name;
                     definitions[key]=ingredient.Key;
-                    totals.Add(key,ingredient.Value,pin.Operations);
+                    totals.Add(key,ingredient.Value,pin.IsUpgrade?1:pin.Operations);
                 }
             }
             var available=new Dictionary<string,long>(StringComparer.Ordinal);

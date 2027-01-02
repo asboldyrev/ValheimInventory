@@ -122,6 +122,11 @@ namespace ValheimInventory
                    type.GetProperty(name,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic)!=null)known=true;
             return known&&item==null?EntryRecipe(entry):null;
         }
+        private ItemDrop.ItemData SelectedUpgradeItem()
+        {
+            var entry=SelectedEntry();if(entry==null||entry is Recipe)return null;
+            return (Read(entry,"ItemData")??Read(entry,"m_itemData")??Read(entry,"Item")??Read(entry,"m_item")??Read(entry,"Item2")??Read(entry,"Value")) as ItemDrop.ItemData;
+        }
         private void TogglePins()
         {
             if(!CanChangeFavorites())return;
@@ -633,7 +638,7 @@ namespace ValheimInventory
                 try
                 {
                     if(title!=null&&title.transform.IsChildOf(root))
-                        favoriteButton=new CraftFavoriteButton(title,searchBar,favoritePreferences,pinPreferences,SelectedRecipe,SelectedCreationRecipe,FavoriteChanged);
+                        favoriteButton=new CraftFavoriteButton(title,searchBar,favoritePreferences,pinPreferences,SelectedRecipe,SelectedCreationRecipe,SelectedUpgradeItem,FavoriteChanged);
                     else log("Recipe favorite action unavailable: native title missing.");
                 }
                 catch(Exception e){log("Recipe favorite action unavailable: "+e.Message);}

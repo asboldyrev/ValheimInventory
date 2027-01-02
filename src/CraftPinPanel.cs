@@ -78,6 +78,8 @@ namespace ValheimInventory
                 case "Remove pin":hint=T("Unpin recipe","Открепить рецепт","Rezept lösen");break;
                 case "One more batch":hint=T("Add one craft batch","Добавить одну партию","Eine Herstellung hinzufügen");break;
                 case "One less batch":hint=T("Subtract one craft batch","Убрать одну партию","Eine Herstellung abziehen");break;
+                case "Raise target level":hint=T("Raise target upgrade level","Увеличить целевой уровень","Zielstufe erhöhen");break;
+                case "Lower target level":hint=T("Lower target upgrade level","Уменьшить целевой уровень","Zielstufe senken");break;
                 case "Activate set":hint=T("Activate set","Активировать набор","Satz aktivieren");break;
                 case "Rename set":hint=T("Rename set","Переименовать набор","Satz umbenennen");break;
                 case "Delete set":hint=T("Delete set","Удалить набор","Satz löschen");break;
@@ -209,7 +211,7 @@ namespace ValheimInventory
                 var pin=visible[i];string key=pin.Key;
                 var row=new Row{Key=key,Root=Ui.Node(panel,"Recipe pin")};
                 float w=width-2*Pad;Place(row.Root,Pad,Pad+Head+i*RowHeight,w,RowHeight-3);
-                recipes.TryGetValue(key,out var recipe);
+                recipes.TryGetValue(pin.RecipeKey,out var recipe);
                 buildings.TryGetValue(key,out var piece);
                 var art=Ui.Node(row.Root,"Item").gameObject.AddComponent<Image>();
                 art.sprite=pin.IsBuilding?piece?.m_icon:recipe!=null&&recipe.m_item!=null?recipe.m_item.m_itemData.GetIcon():null;
@@ -217,12 +219,17 @@ namespace ValheimInventory
                 float right=w-24;
                 row.Remove=IconButton(row.Root,"Remove pin",SortIcons.ClearIndex,right,7,24,()=>{if(canEdit())preferences.Remove(key);});
                 float plus=right-27;
-                row.Plus=IconButton(row.Root,"One more batch",SortIcons.PlusIndex,plus,7,24,()=>{if(canEdit())preferences.Adjust(key,1);});
+                row.Plus=IconButton(row.Root,pin.IsUpgrade?"Raise target level":"One more batch",SortIcons.PlusIndex,plus,7,24,()=>{if(canEdit())preferences.Adjust(key,1);});
                 float inputX=plus-61;
-                row.Field=ModCore.UI.TextInput(row.Root,pin.Quantity.ToString(CultureInfo.InvariantCulture),null,"",58,24);
+                row.Field=ModCore.UI.TextInput(row.Root,pin.EditValue.ToString(CultureInfo.InvariantCulture),null,"",58,24);
                 Place((RectTransform)row.Field.transform,inputX,7,58,24);
                 row.Field.contentType=TMP_InputField.ContentType.IntegerNumber;
-                row.Field.characterLimit=10;
+                row.Field.characterLimit=pin.IsUpgrade?4:10;
+                if(pin.IsUpgrade)
+                {
+                    var editRect=(RectTransform)row.Field.transform;
+                    editRect.gameObject.AddComponent<SortButtonHover>().Changed=on=>toolbar.FilterHover(editRect,()=>T("Target upgrade level","Целевой уровень улучшения","Zielstufe der Verbesserung"),on);
+                }
                 row.Field.textComponent.alignment=TextAlignmentOptions.Center;
                 row.Field.textComponent.fontSize=13;
                 guard.Bind(row.Field);
@@ -231,14 +238,14 @@ namespace ValheimInventory
                     if(!closing&&Opened&&canEdit()&&long.TryParse(value,NumberStyles.Integer,CultureInfo.InvariantCulture,out long quantity))
                         preferences.Quantity(key,quantity);
                     var current=preferences.Pins.Find(key);
-                    if(row.Field!=null&&current!=null)row.Field.SetTextWithoutNotify(current.Quantity.ToString(CultureInfo.InvariantCulture));
+                    if(row.Field!=null&&current!=null)row.Field.SetTextWithoutNotify(current.EditValue.ToString(CultureInfo.InvariantCulture));
                 });
                 float minus=inputX-27;
-                row.Minus=IconButton(row.Root,"One less batch",SortIcons.MinusIndex,minus,7,24,()=>{if(canEdit())preferences.Adjust(key,-1);});
+                row.Minus=IconButton(row.Root,pin.IsUpgrade?"Lower target level":"One less batch",SortIcons.MinusIndex,minus,7,24,()=>{if(canEdit())preferences.Adjust(key,-1);});
                 float nameX=art.enabled?34:0;
                 float nameWidth=Mathf.Max(22,minus-nameX-4);
                 string name=LocalName(piece?.m_name??recipe?.m_item?.m_itemData?.m_shared?.m_name??pin.Name);
-                if(string.IsNullOrEmpty(name))name=Uri.UnescapeDataString(key.Split('|')[1]);
+                if(string.IsNullOrEmpty(name))name=pin.FallbackName;
                 row.Name=Label(row.Root,name,nameX,0,nameWidth,21,TextAlignmentOptions.MidlineLeft);
                 // The icon, truncated title and batch line share the complete
                 // localized name; the hover region stops before the controls.
@@ -246,9 +253,15 @@ namespace ValheimInventory
                 Place(area,0,0,Mathf.Max(1,minus-4),RowHeight-3);
                 var hit=area.gameObject.AddComponent<Image>();hit.color=Color.clear;hit.raycastTarget=true;
                 area.gameObject.AddComponent<SortButtonHover>().Changed=on=>toolbar.FilterHover(area,
-                    ()=>pin.IsBuilding?name+Environment.NewLine+T("Building","Постройка","Bauwerk"):name,on);
+                    ()=>
+                    {
+                        var live=preferences.Pins.Find(key);
+                        if(live?.IsUpgrade==true)return name+Environment.NewLine+T("Upgrade level: ","Уровень улучшения: ","Verbesserungsstufe: ")+live.QualityRange;
+                        return pin.IsBuilding?name+Environment.NewLine+T("Building","Постройка","Bauwerk"):name;
+                    },on);
                 row.Batch=Label(row.Root,"",nameX,20,nameWidth,15,TextAlignmentOptions.MidlineLeft);
                 row.Batch.color=ModCore.UI.C(Tone.Muted);
+                if(pin.IsUpgrade){row.Batch.enableAutoSizing=true;row.Batch.fontSizeMin=9;row.Batch.fontSizeMax=13;}
                 rows.Add(row);
             }
             PlaceFooter(footer);
@@ -370,11 +383,11 @@ namespace ValheimInventory
             {
                 if(row.Key==null)continue;
                 var pin=preferences.Pins.Find(row.Key);if(pin==null)continue;
-                string quantity=pin.Quantity.ToString(CultureInfo.InvariantCulture);
+                string quantity=pin.EditValue.ToString(CultureInfo.InvariantCulture);
                 if(!row.Field.isFocused&&row.Field.text!=quantity)row.Field.SetTextWithoutNotify(quantity);
                 row.Field.interactable=enabled;row.Minus.interactable=enabled&&pin.Operations>1;
                 row.Plus.interactable=enabled&&pin.Quantity<pin.MaxQuantity;row.Remove.interactable=enabled;
-                row.Batch.text=pin.IsBuilding?T("Building","Постройка","Bauwerk"):pin.Batch>1?pin.Operations+" × "+pin.Batch:"";
+                row.Batch.text=pin.IsUpgrade?T("Lvl. ","Ур. ","St. ")+pin.QualityRange:pin.IsBuilding?T("Building","Постройка","Bauwerk"):pin.Batch>1?pin.Operations+" × "+pin.Batch:"";
             }
         }
         internal void Close()=>CloseInternal(false);

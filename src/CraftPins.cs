@@ -14,19 +14,37 @@ namespace ValheimInventory
             internal string Name {get;}
             internal int Batch {get;}
             internal bool IsBuilding=>Key.StartsWith(BuildingPrefix,StringComparison.Ordinal);
+            internal bool IsUpgrade=>Key.StartsWith(UpgradePrefix,StringComparison.Ordinal);
+            internal string RecipeKey=>IsUpgrade?Key.Substring(UpgradePrefix.Length):Key;
+            internal string FallbackName=>Uri.UnescapeDataString(RecipeKey.Split('|')[1]);
+            internal int CurrentQuality {get;set;}
+            internal int MaxQuality {get;}
+            internal int TargetQuality=>CurrentQuality+Quantity;
+            internal int EditValue=>IsUpgrade?TargetQuality:Quantity;
+            internal string QualityRange=>CurrentQuality+" → "+TargetQuality;
+            internal IEnumerable<int> RequiredQualities()
+            {
+                if(!IsUpgrade){yield return 1;yield break;}
+                for(int quality=CurrentQuality+1;quality<=TargetQuality;quality++)yield return quality;
+            }
             internal int Quantity {get;set;}
             internal int Operations=>(int)(((long)Quantity+Batch-1)/Batch);
             internal int MaxQuantity=>Batch*MaxOperations;
-            internal int MaxOperations=>Math.Min(9999,int.MaxValue/Batch);
-            internal Pin(string key,string name,int batch,int quantity)
-            {Key=key;Name=name;Batch=batch;Quantity=quantity;}
+            internal int MaxOperations=>IsUpgrade?MaxQuality-CurrentQuality:Math.Min(9999,int.MaxValue/Batch);
+            internal Pin(string key,string name,int batch,int quantity,int currentQuality=0,int maxQuality=0)
+            {Key=key;Name=name;Batch=batch;Quantity=quantity;CurrentQuality=currentQuality;MaxQuality=maxQuality;}
         }
         private readonly List<Pin> pins=new List<Pin>();
         internal IReadOnlyList<Pin> Items=>pins;
         internal Pin Find(string key)=>pins.Find(p=>p.Key==key);
         // Raw @ is never a recipe-name character in CraftFavorites.Key's
         // escaped first segment. Keep existing v1 item recipe IDs unchanged.
-        private const string BuildingPrefix="@piece|";
+        private const string BuildingPrefix="@piece|",UpgradePrefix="@upgrade|";
+        internal const int MaxSupportedQuality=9999;
+        internal static string UpgradeKey(string recipeKey)
+            =>recipeKey!=null&&!recipeKey.StartsWith(BuildingPrefix,StringComparison.Ordinal)&&BatchSize(recipeKey,out _)?UpgradePrefix+recipeKey:null;
+        internal static bool ValidUpgradeRange(int current,int target,int max)
+            =>current>=1&&target>current&&max>=target&&max<=MaxSupportedQuality;
         internal static string BuildingKey(string prefab)
         {
             if(string.IsNullOrEmpty(prefab))return null;
@@ -62,6 +80,22 @@ namespace ValheimInventory
             if(!BatchSize(key,out int batch))return false;
             pins.Add(new Pin(key,name??"",batch,batch));return true;
         }
+        internal bool ToggleUpgrade(string recipeKey,string name,int current,int max)
+        {
+            string key=UpgradeKey(recipeKey);
+            if(key==null||current<1||current>=max||max>MaxSupportedQuality)return false;
+            var pin=Find(key);
+            if(pin!=null)return pins.Remove(pin);
+            pins.Add(new Pin(key,name??"",1,1,current,max));return true;
+        }
+        internal bool AdvanceUpgrade(string key,int from,int to)
+        {
+            var pin=Find(key);
+            if(pin==null||!pin.IsUpgrade||from!=pin.CurrentQuality||to<=from||to>pin.MaxQuality)return false;
+            int target=pin.TargetQuality;
+            if(to>=target)return pins.Remove(pin);
+            pin.CurrentQuality=to;pin.Quantity=target-to;return true;
+        }
         internal bool Remove(string key)
         {
             var pin=Find(key);return pin!=null&&pins.Remove(pin);
@@ -69,12 +103,12 @@ namespace ValheimInventory
         internal bool Complete(string key,int operations)
         {
             var pin=Find(key);
-            return pin!=null&&operations>0&&CompleteQuantity(key,(long)operations*pin.Batch);
+            return pin!=null&&!pin.IsUpgrade&&operations>0&&CompleteQuantity(key,(long)operations*pin.Batch);
         }
         internal bool CompleteQuantity(string key,long units)
         {
             var pin=Find(key);
-            if(pin==null||units<=0)return false;
+            if(pin==null||pin.IsUpgrade||units<=0)return false;
             if(units>=pin.Quantity)return pins.Remove(pin);
             pin.Quantity-=(int)units;return true;
         }
@@ -93,13 +127,20 @@ namespace ValheimInventory
         }
         internal bool SetOperations(string key,long operations)
         {
-            var pin=Find(key);if(pin==null)return false;
+            var pin=Find(key);if(pin==null||pin.IsUpgrade)return false;
             int next=(int)Math.Max(1,Math.Min(pin.MaxOperations,operations));
             return SetRemaining(pin,(long)next*pin.Batch);
         }
-        internal bool SetQuantity(string key,long quantity)
+        internal bool SetEditValue(string key,long value)
         {
             var pin=Find(key);if(pin==null)return false;
+            if(!pin.IsUpgrade)return SetQuantity(key,value);
+            long target=Math.Max(pin.CurrentQuality+1,Math.Min(pin.MaxQuality,value));
+            return SetRemaining(pin,target-pin.CurrentQuality);
+        }
+        internal bool SetQuantity(string key,long quantity)
+        {
+            var pin=Find(key);if(pin==null||pin.IsUpgrade)return false;
             // A user-entered new target rounds up; simply editing and leaving
             // an exact remaining count unchanged must not undo progress.
             if(quantity==pin.Quantity)return false;
@@ -119,7 +160,15 @@ namespace ValheimInventory
             {
                 var current=result.Find(next.Key);
                 if(current==null)
-                    result.pins.Add(new Pin(next.Key,next.Name,next.Batch,next.Quantity));
+                    result.pins.Add(new Pin(next.Key,next.Name,next.Batch,next.Quantity,next.CurrentQuality,next.MaxQuality));
+                else if(current.IsUpgrade)
+                {
+                    // A level target is not an additive item count. Keep the
+                    // active starting level and extend to the higher goal.
+                    int target=Math.Max(current.TargetQuality,next.TargetQuality);
+                    if(target>current.MaxQuality)return false;
+                    current.Quantity=target-current.CurrentQuality;
+                }
                 else
                 {
                     long quantity=(long)current.Quantity+next.Quantity;
@@ -134,25 +183,37 @@ namespace ValheimInventory
             if(pins.Count==0)return "";
             // Preserve v1 for whole-batch targets. v2 stores exact output
             // units when a bonus/partial delivery leaves a fractional batch.
-            bool exact=pins.Any(p=>p.Quantity%p.Batch!=0);
-            return (exact?"v2|":"v1|")+string.Join(",",pins.Select(p=>
+            bool upgrades=pins.Any(p=>p.IsUpgrade);
+            bool exact=upgrades||pins.Any(p=>p.Quantity%p.Batch!=0);
+            return (upgrades?"v3|":exact?"v2|":"v1|")+string.Join(",",pins.Select(p=>
                 Uri.EscapeDataString(p.Key)+":"+Uri.EscapeDataString(p.Name)+":"+
-                (exact?p.Quantity:p.Operations).ToString(CultureInfo.InvariantCulture)));
+                (p.IsUpgrade?p.TargetQuality:exact?p.Quantity:p.Operations).ToString(CultureInfo.InvariantCulture)+
+                (p.IsUpgrade?":"+p.CurrentQuality.ToString(CultureInfo.InvariantCulture)+":"+p.MaxQuality.ToString(CultureInfo.InvariantCulture):"")));
         }
         internal bool Restore(string value)
         {
             if(string.IsNullOrEmpty(value)){pins.Clear();return true;}
-            bool exact=value.StartsWith("v2|",StringComparison.Ordinal);
+            bool upgrades=value.StartsWith("v3|",StringComparison.Ordinal);
+            bool exact=upgrades||value.StartsWith("v2|",StringComparison.Ordinal);
             if(!exact&&!value.StartsWith("v1|",StringComparison.Ordinal))return false;
             var parsed=new List<Pin>();var seen=new HashSet<string>(StringComparer.Ordinal);
             try
             {
                 foreach(var field in value.Substring(3).Split(','))
                 {
-                    var parts=field.Split(':');if(parts.Length!=3)return false;
+                    var parts=field.Split(':');if(parts.Length!=3&&parts.Length!=5)return false;
                     string key=Uri.UnescapeDataString(parts[0]);
-                    if(!BatchSize(key,out int batch)||!seen.Add(key)||
-                        !int.TryParse(parts[2],NumberStyles.None,CultureInfo.InvariantCulture,out int valueCount)||valueCount<1)return false;
+                    if(!seen.Add(key)||!int.TryParse(parts[2],NumberStyles.None,CultureInfo.InvariantCulture,out int valueCount)||valueCount<1)return false;
+                    if(key.StartsWith(UpgradePrefix,StringComparison.Ordinal))
+                    {
+                        if(!upgrades||parts.Length!=5||UpgradeKey(key.Substring(UpgradePrefix.Length))!=key||
+                            !int.TryParse(parts[3],NumberStyles.None,CultureInfo.InvariantCulture,out int current)||
+                            !int.TryParse(parts[4],NumberStyles.None,CultureInfo.InvariantCulture,out int max)||
+                            !ValidUpgradeRange(current,valueCount,max))return false;
+                        parsed.Add(new Pin(key,Uri.UnescapeDataString(parts[1]),1,valueCount-current,current,max));
+                        continue;
+                    }
+                    if(parts.Length!=3||!BatchSize(key,out int batch))return false;
                     int maxOperations=Math.Min(9999,int.MaxValue/batch);
                     long quantity=exact?valueCount:(long)valueCount*batch;
                     if(quantity>(long)maxOperations*batch)return false;

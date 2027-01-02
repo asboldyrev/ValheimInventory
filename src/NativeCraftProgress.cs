@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 
 namespace ValheimInventory
 {
-    // Observe actual creation delivery inside native crafting only. No
+    // Observe actual creation delivery and successful quality upgrades inside native crafting only. No
     // inventory mutation, recipe selection changes or craft method override.
     internal sealed class NativeCraftProgress : IDisposable
     {
@@ -23,6 +24,10 @@ namespace ValheimInventory
             internal Inventory Inventory;
             internal string Key,Prefab,SharedName;
             internal int AddDepth;
+            internal ItemDrop.ItemData Upgrade;
+            internal Recipe Recipe;
+            internal int FromQuality,MaxQuality;
+            internal Dictionary<int,long> BeforeQualities;
             internal long Before,Delivered;
             internal bool Valid;
         }
@@ -95,14 +100,27 @@ namespace ValheimInventory
                     tracker.active=__state;
                     return;
                 }
-                if(!tracker.enabled()||__instance!=InventoryGui.instance||__0==null||__0!=Player.m_localPlayer||
-                    tracker.upgradeItem.GetValue(__instance)!=null)return;
+                if(!tracker.enabled()||__instance!=InventoryGui.instance||__0==null||__0!=Player.m_localPlayer)return;
                 var recipe=tracker.craftRecipe.GetValue(__instance) as Recipe;
                 var key=CraftFavoritePreferences.Key(recipe);
-                if(key==null||tracker.preferences.Pins.Find(key)==null)return;
                 var inventory=__0.GetInventory();
+                if(key==null||inventory==null)return;
+                var upgrade=tracker.upgradeItem.GetValue(__instance) as ItemDrop.ItemData;
+                if(upgrade!=null)
+                {
+                    key=CraftPins.UpgradeKey(key);
+                    var pin=tracker.preferences.Pins.Find(key);
+                    if(pin==null||!NativeUpgradePlans.Pinnable(recipe,upgrade)||upgrade.m_quality!=pin.CurrentQuality||
+                        !inventory.GetAllItems().Any(i=>ReferenceEquals(i,upgrade)))return;
+                    __state=new CraftScope{Inventory=inventory,Key=key,Recipe=recipe,Upgrade=upgrade,
+                        FromQuality=upgrade.m_quality,MaxQuality=Math.Min(pin.MaxQuality,upgrade.m_shared.m_maxQuality),
+                        BeforeQualities=NativeUpgradePlans.Counts(inventory,recipe),Valid=true};
+                    tracker.active=__state;
+                    return;
+                }
+                if(tracker.preferences.Pins.Find(key)==null)return;
                 var shared=recipe.m_item.m_itemData?.m_shared?.m_name;
-                if(inventory==null||string.IsNullOrEmpty(shared)||recipe.m_amount<=0)return;
+                if(string.IsNullOrEmpty(shared)||recipe.m_amount<=0)return;
                 __state=new CraftScope{Inventory=inventory,Key=key,Prefab=PrefabName(recipe.m_item.gameObject.name),
                     SharedName=shared,Valid=true};
                 __state.Before=OutputCount(__state);
@@ -121,8 +139,18 @@ namespace ValheimInventory
                 {
                     if(__exception==null)
                     {
-                        long received=CraftDeliveryPolicy.DeliveredQuantity(__state.Delivered,__state.Before,OutputCount(__state),true,true);
-                        if(received>0)tracker.preferences.CompleteQuantity(__state.Key,received);
+                        if(__state.Upgrade!=null)
+                        {
+                            bool present=__state.Inventory.GetAllItems().Any(i=>ReferenceEquals(i,__state.Upgrade));
+                            int quality=UpgradeDeliveryPolicy.ConfirmedQuality(__state.FromQuality,__state.MaxQuality,true,present,
+                                __state.Upgrade.m_quality,__state.BeforeQualities,NativeUpgradePlans.Counts(__state.Inventory,__state.Recipe));
+                            if(quality>0)tracker.preferences.AdvanceUpgrade(__state.Key,__state.FromQuality,quality);
+                        }
+                        else
+                        {
+                            long received=CraftDeliveryPolicy.DeliveredQuantity(__state.Delivered,__state.Before,OutputCount(__state),true,true);
+                            if(received>0)tracker.preferences.CompleteQuantity(__state.Key,received);
+                        }
                     }
                 }
             }
@@ -134,7 +162,7 @@ namespace ValheimInventory
             __state=null;
             var tracker=current;
             var craft=tracker?.active;
-            if(tracker==null||tracker.failed||craft==null||!craft.Valid||!ReferenceEquals(__instance,craft.Inventory))return;
+            if(tracker==null||tracker.failed||craft==null||!craft.Valid||craft.Upgrade!=null||!ReferenceEquals(__instance,craft.Inventory))return;
             try
             {
                 __state=new AddScope{Craft=craft,Outermost=craft.AddDepth==0};
