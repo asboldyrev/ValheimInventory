@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.53 (experimental)
+- Align the compact gameplay resource tracker to the actual right edge of the minimap, beneath the navigation legend; prefer fewer rows before moving to another safe dock.
+- Subtract the actual delivered output quantity from active recipe pins, including Shift multi-craft, existing stack growth and bonus output; calculate direct material totals from the remaining full batches. Preserve exact partial-batch progress in active pins and named sets, while still reading existing whole-batch configurations.
+- Add regression tests for exact delivery, batch quantities, partial saved sets and responsive minimap docking.
+
 ## 0.1.52 (experimental)
 - Add an optional always-compact, non-interactive HUD of aggregated pinned-recipe materials, with live inventory/needed counts and missing materials first. Hide when no plan is active or the explicit editor is open.
 - Dock in measured free screen space in gameplay, inventory, crafting stations, containers and the native building menu, accounting for vanilla HUD and known ValheimHUD/navigation widgets across canvas scales. Fit fewer rows or hide if space is insufficient; show overflow and unresolved-recipe counts. Keep the existing editor for all recipes, sets and detailed resources.

@@ -22,8 +22,8 @@ namespace ValheimInventory
             internal CraftScope Previous;
             internal Inventory Inventory;
             internal string Key,Prefab,SharedName;
-            internal int Batch,AddDepth;
-            internal long Delivered;
+            internal int AddDepth;
+            internal long Before,Delivered;
             internal bool Valid;
         }
         private sealed class AddScope
@@ -104,7 +104,8 @@ namespace ValheimInventory
                 var shared=recipe.m_item.m_itemData?.m_shared?.m_name;
                 if(inventory==null||string.IsNullOrEmpty(shared)||recipe.m_amount<=0)return;
                 __state=new CraftScope{Inventory=inventory,Key=key,Prefab=PrefabName(recipe.m_item.gameObject.name),
-                    SharedName=shared,Batch=recipe.m_amount,Valid=true};
+                    SharedName=shared,Valid=true};
+                __state.Before=OutputCount(__state);
                 tracker.active=__state;
             }
             catch(Exception e){tracker.Fail(e);}
@@ -118,8 +119,11 @@ namespace ValheimInventory
                 if(ReferenceEquals(tracker.active,__state))tracker.active=__state.Previous;
                 if(!tracker.failed&&__state.Valid&&__state.AddDepth==0&&tracker.enabled())
                 {
-                    int completed=CraftDeliveryPolicy.CompletedOperations(__state.Batch,__state.Delivered,__exception==null,true);
-                    if(completed>0)tracker.preferences.Complete(__state.Key,completed);
+                    if(__exception==null)
+                    {
+                        long received=CraftDeliveryPolicy.DeliveredQuantity(__state.Delivered,__state.Before,OutputCount(__state),true,true);
+                        if(received>0)tracker.preferences.CompleteQuantity(__state.Key,received);
+                    }
                 }
             }
             catch(Exception e){tracker.Fail(e);}

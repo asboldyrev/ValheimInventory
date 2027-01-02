@@ -373,7 +373,7 @@ namespace ValheimInventory
                 string quantity=pin.Quantity.ToString(CultureInfo.InvariantCulture);
                 if(!row.Field.isFocused&&row.Field.text!=quantity)row.Field.SetTextWithoutNotify(quantity);
                 row.Field.interactable=enabled;row.Minus.interactable=enabled&&pin.Operations>1;
-                row.Plus.interactable=enabled&&pin.Operations<pin.MaxOperations;row.Remove.interactable=enabled;
+                row.Plus.interactable=enabled&&pin.Quantity<pin.MaxQuantity;row.Remove.interactable=enabled;
                 row.Batch.text=pin.IsBuilding?T("Building","Постройка","Bauwerk"):pin.Batch>1?pin.Operations+" × "+pin.Batch:"";
             }
         }

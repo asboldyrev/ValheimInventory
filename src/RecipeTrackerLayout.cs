@@ -31,6 +31,10 @@ namespace ValheimInventory
                 if(obstacle.Valid&&obstacle.Contains(safe))return false;
             float full=Math.Min(Width,safe.Width);
             var widths=full>MinWidth+.1f?new[]{full,MinWidth}:new[]{MinWidth};
+            bool alignToMap=context==Context.Gameplay&&anchor.Valid;
+            // Prefer a right-aligned panel beneath the map (and any legend),
+            // even if fewer rows fit. Only then try another free dock.
+            for(int pass=0;pass<(alignToMap?2:1);pass++)
             for(int rows=Math.Min(MaxRows,total);rows>=1;rows--)
             {
                 float height=Height(rows,total,omitted);
@@ -44,7 +48,7 @@ namespace ValheimInventory
                         if(context==Context.Station){targetX=anchor.X-width-Gap;targetY=anchor.Y;}
                         else if(context==Context.Inventory||context==Context.Building)
                         {targetX=anchor.Right+Gap;targetY=anchor.Y;}
-                        else {targetX=right;targetY=anchor.Bottom+Gap;}
+                        else {targetX=anchor.Right-width;targetY=anchor.Bottom+Gap;}
                     }
                     targetX=Clamp(targetX,safe.X,right);targetY=Clamp(targetY,safe.Y,bottom);
                     var xs=new HashSet<float>{safe.X,right,targetX};
@@ -61,6 +65,7 @@ namespace ValheimInventory
                     foreach(float x in xs)
                         foreach(float y in ys)
                         {
+                            if(alignToMap&&pass==0&&(Math.Abs(x+width-anchor.Right)>.01f||y<anchor.Bottom+Gap-.01f))continue;
                             var candidate=new CraftPinDock.Area(x,y,width,height);
                             bool free=true;
                             foreach(var obstacle in occupied)

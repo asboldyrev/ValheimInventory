@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace ValheimInventory
 {
-    // Plans count crafting or construction operations; display quantities of the actual output.
+    // Store remaining output units; derive the number of full operations needed.
     internal sealed class CraftPins
     {
         internal sealed class Pin
@@ -14,11 +14,12 @@ namespace ValheimInventory
             internal string Name {get;}
             internal int Batch {get;}
             internal bool IsBuilding=>Key.StartsWith(BuildingPrefix,StringComparison.Ordinal);
-            internal int Operations {get;set;}
-            internal int Quantity=>Batch*Operations;
+            internal int Quantity {get;set;}
+            internal int Operations=>(int)(((long)Quantity+Batch-1)/Batch);
+            internal int MaxQuantity=>Batch*MaxOperations;
             internal int MaxOperations=>Math.Min(9999,int.MaxValue/Batch);
-            internal Pin(string key,string name,int batch,int operations)
-            {Key=key;Name=name;Batch=batch;Operations=operations;}
+            internal Pin(string key,string name,int batch,int quantity)
+            {Key=key;Name=name;Batch=batch;Quantity=quantity;}
         }
         private readonly List<Pin> pins=new List<Pin>();
         internal IReadOnlyList<Pin> Items=>pins;
@@ -59,7 +60,7 @@ namespace ValheimInventory
             var pin=Find(key);
             if(pin!=null)return pins.Remove(pin);
             if(!BatchSize(key,out int batch))return false;
-            pins.Add(new Pin(key,name??"",batch,1));return true;
+            pins.Add(new Pin(key,name??"",batch,batch));return true;
         }
         internal bool Remove(string key)
         {
@@ -68,21 +69,40 @@ namespace ValheimInventory
         internal bool Complete(string key,int operations)
         {
             var pin=Find(key);
-            if(pin==null||operations<=0)return false;
-            if(operations>=pin.Operations)return pins.Remove(pin);
-            pin.Operations-=operations;return true;
+            return pin!=null&&operations>0&&CompleteQuantity(key,(long)operations*pin.Batch);
+        }
+        internal bool CompleteQuantity(string key,long units)
+        {
+            var pin=Find(key);
+            if(pin==null||units<=0)return false;
+            if(units>=pin.Quantity)return pins.Remove(pin);
+            pin.Quantity-=(int)units;return true;
+        }
+        internal bool Adjust(string key,int delta)
+        {
+            var pin=Find(key);
+            if(pin==null||delta==0)return false;
+            if(delta<0&&pin.Operations==1)return false;
+            return SetRemaining(pin,(long)pin.Quantity+(long)delta*pin.Batch);
+        }
+        private static bool SetRemaining(Pin pin,long quantity)
+        {
+            int next=(int)Math.Max(1,Math.Min(pin.MaxQuantity,quantity));
+            if(next==pin.Quantity)return false;
+            pin.Quantity=next;return true;
         }
         internal bool SetOperations(string key,long operations)
         {
             var pin=Find(key);if(pin==null)return false;
             int next=(int)Math.Max(1,Math.Min(pin.MaxOperations,operations));
-            if(next==pin.Operations)return false;
-            pin.Operations=next;return true;
+            return SetRemaining(pin,(long)next*pin.Batch);
         }
         internal bool SetQuantity(string key,long quantity)
         {
             var pin=Find(key);if(pin==null)return false;
-            // Avoid overflow and round up to a realizable batch.
+            // A user-entered new target rounds up; simply editing and leaving
+            // an exact remaining count unchanged must not undo progress.
+            if(quantity==pin.Quantity)return false;
             quantity=Math.Max(1,Math.Min(int.MaxValue,quantity));
             return SetOperations(key,(quantity+pin.Batch-1)/pin.Batch);
         }
@@ -92,29 +112,38 @@ namespace ValheimInventory
             if(!incoming.Restore(snapshot)||incoming.Items.Count==0)return false;
             if(!append)return Restore(incoming.Serialize());
             // Validate the entire merge before changing any active target.
-            // Matching stable identities add operations, not item stacks.
+            // Matching stable identities add exact remaining output quantities.
             var result=new CraftPins();
             if(!result.Restore(Serialize()))return false;
             foreach(var next in incoming.Items)
             {
                 var current=result.Find(next.Key);
                 if(current==null)
-                    result.pins.Add(new Pin(next.Key,next.Name,next.Batch,next.Operations));
+                    result.pins.Add(new Pin(next.Key,next.Name,next.Batch,next.Quantity));
                 else
                 {
-                    long quantity=(long)current.Operations+next.Operations;
-                    if(quantity>current.MaxOperations)return false;
-                    current.Operations=(int)quantity;
+                    long quantity=(long)current.Quantity+next.Quantity;
+                    if(quantity>current.MaxQuantity)return false;
+                    current.Quantity=(int)quantity;
                 }
             }
             return Restore(result.Serialize());
         }
-        internal string Serialize()=>pins.Count==0?"":"v1|"+string.Join(",",pins.Select(p=>
-            Uri.EscapeDataString(p.Key)+":"+Uri.EscapeDataString(p.Name)+":"+p.Operations.ToString(CultureInfo.InvariantCulture)));
+        internal string Serialize()
+        {
+            if(pins.Count==0)return "";
+            // Preserve v1 for whole-batch targets. v2 stores exact output
+            // units when a bonus/partial delivery leaves a fractional batch.
+            bool exact=pins.Any(p=>p.Quantity%p.Batch!=0);
+            return (exact?"v2|":"v1|")+string.Join(",",pins.Select(p=>
+                Uri.EscapeDataString(p.Key)+":"+Uri.EscapeDataString(p.Name)+":"+
+                (exact?p.Quantity:p.Operations).ToString(CultureInfo.InvariantCulture)));
+        }
         internal bool Restore(string value)
         {
             if(string.IsNullOrEmpty(value)){pins.Clear();return true;}
-            if(!value.StartsWith("v1|",StringComparison.Ordinal))return false;
+            bool exact=value.StartsWith("v2|",StringComparison.Ordinal);
+            if(!exact&&!value.StartsWith("v1|",StringComparison.Ordinal))return false;
             var parsed=new List<Pin>();var seen=new HashSet<string>(StringComparer.Ordinal);
             try
             {
@@ -123,9 +152,11 @@ namespace ValheimInventory
                     var parts=field.Split(':');if(parts.Length!=3)return false;
                     string key=Uri.UnescapeDataString(parts[0]);
                     if(!BatchSize(key,out int batch)||!seen.Add(key)||
-                        !int.TryParse(parts[2],NumberStyles.None,CultureInfo.InvariantCulture,out int operations)||
-                        operations<1||operations>Math.Min(9999,int.MaxValue/batch))return false;
-                    parsed.Add(new Pin(key,Uri.UnescapeDataString(parts[1]),batch,operations));
+                        !int.TryParse(parts[2],NumberStyles.None,CultureInfo.InvariantCulture,out int valueCount)||valueCount<1)return false;
+                    int maxOperations=Math.Min(9999,int.MaxValue/batch);
+                    long quantity=exact?valueCount:(long)valueCount*batch;
+                    if(quantity>(long)maxOperations*batch)return false;
+                    parsed.Add(new Pin(key,Uri.UnescapeDataString(parts[1]),batch,(int)quantity));
                 }
                 pins.Clear();pins.AddRange(parsed);return true;
             }

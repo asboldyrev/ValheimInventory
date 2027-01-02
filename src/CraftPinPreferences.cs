@@ -13,7 +13,7 @@ namespace ValheimInventory
         internal CraftPinPreferences(ConfigFile config,Action<string> log)
         {
             this.log=log;
-            saved=config.Bind("Recipe pins","Active recipes","","Active crafting plans, including stable recipe identity and remaining batch count.");
+            saved=config.Bind("Recipe pins","Active recipes","","Active crafting plans, including stable recipe identity and remaining output quantity.");
             if(!Pins.Restore(saved.Value))log("Ignoring malformed active recipe pins.");
             savedSets=config.Bind("Recipe pins","Saved sets","","Named reusable recipe targets; independent of active crafting progress.");
             if(!Sets.Restore(savedSets.Value))log("Ignoring malformed saved recipe sets.");
@@ -51,12 +51,9 @@ namespace ValheimInventory
             return key!=null&&Change(()=>Pins.Toggle(key,piece.m_name));
         }
         internal bool Complete(string key,int operations)=>Change(()=>Pins.Complete(key,operations));
+        internal bool CompleteQuantity(string key,long units)=>Change(()=>Pins.CompleteQuantity(key,units));
         internal bool Remove(string key)=>Change(()=>Pins.Remove(key));
         internal bool Quantity(string key,long quantity)=>Change(()=>Pins.SetQuantity(key,quantity));
-        internal bool Adjust(string key,int delta)
-        {
-            var pin=Pins.Find(key);
-            return pin!=null&&Change(()=>Pins.SetOperations(key,(long)pin.Operations+delta));
-        }
+        internal bool Adjust(string key,int delta)=>Change(()=>Pins.Adjust(key,delta));
     }
 }

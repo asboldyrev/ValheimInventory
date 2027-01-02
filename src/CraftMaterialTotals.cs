@@ -21,9 +21,10 @@ namespace ValheimInventory
     }
     internal static class CraftDeliveryPolicy
     {
-        // Count one native creation operation, not a count of received items
-        // or a timer completion. Never count partial/failed/upgrade calls.
-        internal static int CompletedOperations(int batch,long delivered,bool normalReturn,bool creation)
-            =>creation&&normalReturn&&batch>0&&delivered>=batch?1:0;
+        // Count actual output once, irrespective of recipe batch size, Shift
+        // multiplier or extra output. The net increase is a fallback for
+        // direct stack changes; do not add it to observed AddItem deliveries.
+        internal static long DeliveredQuantity(long delivered,long before,long after,bool normalReturn,bool creation)
+            =>creation&&normalReturn?Math.Max(Math.Max(0,delivered),Math.Max(0,after-Math.Max(0,before))):0;
     }
 }
