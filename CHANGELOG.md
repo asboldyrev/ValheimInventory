@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.48 (experimental)
+- Add a compact Sets tab for named, reusable snapshots of the current pinned recipes and target batch counts. Save, activate, rename and delete sets independently of crafting progress and favorites.
+- Activation into a non-empty active list offers Add (sum matching recipe quantities), Replace or Cancel. Completed recipes never mutate saved sets; duplicate names and excessive merged quantities are rejected without partial changes.
+- Store sets in the mod configuration across sessions and stations; use guarded text input, inline confirmation, Lucide action icons and existing adaptive dock.
+
 ## 0.1.47 (experimental)
 - Dock the active recipe and material editor beside the crafting station using live window bounds, with compact pagination and a safe description-only fallback. Do not cover inventory, chest, repair or the craft action.
 - Put editor and hover hints on the same root canvas and keep tooltips above the hovered overlay, including when switching ingredients.

@@ -7,6 +7,7 @@
     <Compile Include="../../src/CraftRecipeFilters.cs" Link="CraftRecipeFilters.cs" />
     <Compile Include="../../src/CraftFavorites.cs" Link="CraftFavorites.cs" />
     <Compile Include="../../src/CraftPins.cs" Link="CraftPins.cs" />
+    <Compile Include="../../src/CraftPinSets.cs" Link="CraftPinSets.cs" />
     <Compile Include="../../src/CraftMaterialTotals.cs" Link="CraftMaterialTotals.cs" />
     <Compile Include="../../src/CraftPinDock.cs" Link="CraftPinDock.cs" />
     <EmbeddedResource Include="../../assets/recipe-classification.tsv" LogicalName="ValheimInventory.RecipeFacts" />

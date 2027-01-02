@@ -2,7 +2,7 @@
 
 Lucide — https://lucide.dev and https://github.com/lucide-icons/lucide
 
-Icons: `arrow-down-a-z`, `weight`, `list-tree`, `combine`, `lock`, `search`, `x`, `arrow-down-0-1`, `circle-check`, `star` (outline and filled derivative). Additional craft-filter icons: `hammer`, `package`, `swords`, `shield`, `heart`, `zap`, `sparkles`, `scale`, `ellipsis`, `shield-check`, `flask-conical`, `tree-deciduous`, `trees`, `waves`, `droplets`, `mountain`, `wheat`, `cloud-fog`, `flame`, `snowflake`, `circle-help`, `chevron-down`. Active pin editor icons: `pin`, `list-checks`, `plus`, `minus`, `chevron-left`, `chevron-right` (Lucide v0.456.0). Original SVGs are in `assets/lucide`; the DLL contains antialiased raster derivatives of those SVGs.
+Icons: `arrow-down-a-z`, `weight`, `list-tree`, `combine`, `lock`, `search`, `x`, `arrow-down-0-1`, `circle-check`, `star` (outline and filled derivative). Additional craft-filter icons: `hammer`, `package`, `swords`, `shield`, `heart`, `zap`, `sparkles`, `scale`, `ellipsis`, `shield-check`, `flask-conical`, `tree-deciduous`, `trees`, `waves`, `droplets`, `mountain`, `wheat`, `cloud-fog`, `flame`, `snowflake`, `circle-help`, `chevron-down`. Active pin editor icons: `pin`, `list-checks`, `plus`, `minus`, `chevron-left`, `chevron-right`. Named recipe set icons: `play`, `pencil`, `trash-2`, `save` (Lucide v0.456.0). Original SVGs are in `assets/lucide`; the DLL contains antialiased raster derivatives of those SVGs.
 
 ISC License
 

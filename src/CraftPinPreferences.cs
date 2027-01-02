@@ -5,14 +5,17 @@ namespace ValheimInventory
 {
     internal sealed class CraftPinPreferences
     {
-        private readonly ConfigEntry<string> saved;
+        private readonly ConfigEntry<string> saved,savedSets;
         private readonly Action<string> log;
         internal readonly CraftPins Pins=new CraftPins();
+        internal readonly CraftPinSets Sets=new CraftPinSets();
         internal CraftPinPreferences(ConfigFile config,Action<string> log)
         {
             this.log=log;
             saved=config.Bind("Recipe pins","Active recipes","","Active crafting plans, including stable recipe identity and remaining batch count.");
             if(!Pins.Restore(saved.Value))log("Ignoring malformed active recipe pins.");
+            savedSets=config.Bind("Recipe pins","Saved sets","","Named reusable recipe targets; independent of active crafting progress.");
+            if(!Sets.Restore(savedSets.Value))log("Ignoring malformed saved recipe sets.");
         }
         private bool Change(Func<bool> change)
         {
@@ -20,6 +23,21 @@ namespace ValheimInventory
             if(!change())return false;
             try{saved.Value=Pins.Serialize();return true;}
             catch(Exception e){Pins.Restore(previous);log("Unable to save recipe pins: "+e.Message);return false;}
+        }
+        private bool ChangeSets(Func<bool> change)
+        {
+            string previous=Sets.Serialize();
+            if(!change())return false;
+            try{savedSets.Value=Sets.Serialize();return true;}
+            catch(Exception e){Sets.Restore(previous);log("Unable to save recipe sets: "+e.Message);return false;}
+        }
+        internal bool SaveSet(string name,string snapshot)=>ChangeSets(()=>Sets.Create(name,snapshot));
+        internal bool RenameSet(string id,string name)=>ChangeSets(()=>Sets.Rename(id,name));
+        internal bool RemoveSet(string id)=>ChangeSets(()=>Sets.Remove(id));
+        internal bool ActivateSet(string id,bool append)
+        {
+            var entry=Sets.Find(id);
+            return entry!=null&&Change(()=>Pins.ApplySnapshot(entry.Snapshot,append));
         }
         internal bool Toggle(Recipe recipe)
         {

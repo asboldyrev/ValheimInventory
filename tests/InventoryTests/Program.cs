@@ -1236,6 +1236,40 @@ for(int c=1;c<=5;c++)
 }
 Console.WriteLine("Recipe pin docking geometry tests passed.");
 
+// Named sets snapshot targets rather than retaining live mutable Pin objects.
+var namedSource=new CraftPins();
+Check(namedSource.Toggle(arrowsKey,"$item_arrowwood")&&namedSource.SetQuantity(arrowsKey,60),"Prepare named set arrows");
+Check(namedSource.Toggle(batchBronze,"$item_bronze")&&namedSource.SetQuantity(batchBronze,10),"Prepare named set bronze");
+var namedSets=new CraftPinSets();
+string namedTarget=namedSource.Serialize();
+Check(namedSets.Create("  Еда: север, маг | 🍲  ",namedTarget),"Save named set with escaped Unicode");
+var namedEntry=namedSets.Items[0];
+Check(namedEntry.Name=="Еда: север, маг | 🍲"&&namedEntry.Count==2,"Trim set name and count distinct recipes");
+Check(!namedSets.Create("еда: север, маг | 🍲",namedTarget)&&!namedSets.Create(" ",namedTarget)&&!namedSets.Create("Empty",""),"Reject duplicate, empty name and empty plan");
+Check(!namedSets.Create("too"+Environment.NewLine+"long",namedTarget)&&!namedSets.Create(new string('x',65),namedTarget),"Reject invalid names");
+Check(namedSource.Complete(arrowsKey,1)&&namedSource.Remove(batchBronze)&&namedEntry.Snapshot==namedTarget,"Active progress and deletion do not modify saved target");
+Check(namedSource.ApplySnapshot(namedEntry.Snapshot,true)&&namedSource.Find(arrowsKey).Quantity==100&&namedSource.Find(batchBronze).Quantity==10,"Add merges operation counts and appends missing recipe");
+Check(namedSource.ApplySnapshot(namedEntry.Snapshot,false)&&namedSource.Find(arrowsKey).Quantity==60&&namedSource.Find(batchBronze).Quantity==10,"Replace restores saved target");
+Check(namedSource.Complete(arrowsKey,3)&&namedSource.ApplySnapshot(namedEntry.Snapshot,false)&&namedSource.Find(arrowsKey).Quantity==60,"Repeat a completed saved plan");
+Check(namedSource.SetOperations(arrowsKey,9999),"Prepare merge overflow");
+string namedBeforeOverflow=namedSource.Serialize();
+Check(!namedSource.ApplySnapshot(namedEntry.Snapshot,true)&&namedSource.Serialize()==namedBeforeOverflow,"Merge overflow rejects whole change");
+Check(!namedSource.ApplySnapshot("malformed",false)&&namedSource.Serialize()==namedBeforeOverflow,"Malformed activation leaves active list unchanged");
+Check(namedSets.Create("Медовуха",namedTarget)&&!namedSets.Rename(namedEntry.Id,"медовуха"),"Reject rename to another set");
+Check(namedSets.Rename(namedEntry.Id,"Еда для мага")&&namedSets.Find(namedEntry.Id).Snapshot==namedTarget,"Rename retains stable identity and exact targets");
+string namedSaved=namedSets.Serialize();
+var namedRestored=new CraftPinSets();
+Check(namedRestored.Restore(namedSaved)&&namedRestored.Serialize()==namedSaved&&namedRestored.Find(namedEntry.Id).Name=="Еда для мага","Named set storage round trip");
+Check(!namedRestored.Restore(namedSaved+",bad")&&namedRestored.Serialize()==namedSaved,"Invalid saved sets do not partially overwrite");
+Check(namedRestored.Remove(namedEntry.Id)&&namedRestored.Items.Count==1&&namedSource.Serialize()==namedBeforeOverflow,"Deleting set never affects active plans");
+Check(namedRestored.Restore("")&&namedRestored.Items.Count==0,"Clear saved sets");
+for(int setCapacity=1;setCapacity<=5;setCapacity++)
+{
+    float setReserve=CraftPinDock.ReservedHeight(setCapacity)-2*CraftPinDock.Pad-CraftPinDock.Head-CraftPinDock.Foot;
+    Check(setReserve>=setCapacity*CraftPinDock.SetRowHeight+CraftPinDock.SetSaveHeight&&setReserve>=CraftPinDock.SetDialogBody,"Dock reserves list, save action and confirmation area");
+}
+Console.WriteLine("Named recipe set snapshot and merge tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

@@ -9,7 +9,7 @@ namespace ValheimInventory
     internal static class CraftPinDock
     {
         internal const float Gap=7,PreferredWidth=324,MinWidth=240;
-        internal const float Pad=7,Head=29,RowHeight=42,Foot=27,MaterialRowHeight=30,MaterialHead=17,NoteHeight=22;
+        internal const float Pad=7,Head=29,RowHeight=42,Foot=27,MaterialRowHeight=30,MaterialHead=17,NoteHeight=22,SetRowHeight=36,SetSaveHeight=30,SetDialogBody=66;
         internal struct Area
         {
             internal readonly float X,Y,Width,Height;
@@ -40,7 +40,8 @@ namespace ValheimInventory
             float recipe=capacity*RowHeight;
             float materials=Math.Max(MaterialHead+MaterialCapacity(capacity,false)*MaterialRowHeight,
                 MaterialHead+MaterialCapacity(capacity,true)*MaterialRowHeight+NoteHeight);
-            return 2*Pad+Head+Foot+Math.Max(recipe,materials);
+            float sets=Math.Max(SetDialogBody,capacity*SetRowHeight+SetSaveHeight);
+            return 2*Pad+Head+Foot+Math.Max(sets,Math.Max(recipe,materials));
         }
         private static float Clamp(float value,float min,float max)=>Math.Max(min,Math.Min(max,value));
         internal static bool TryPlace(Area screen,Area station,IReadOnlyList<Area> occupied,Area description,

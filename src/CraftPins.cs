@@ -60,6 +60,29 @@ namespace ValheimInventory
             quantity=Math.Max(1,Math.Min(int.MaxValue,quantity));
             return SetOperations(key,(quantity+pin.Batch-1)/pin.Batch);
         }
+        internal bool ApplySnapshot(string snapshot,bool append)
+        {
+            var incoming=new CraftPins();
+            if(!incoming.Restore(snapshot)||incoming.Items.Count==0)return false;
+            if(!append)return Restore(incoming.Serialize());
+            // Validate the entire merge before changing any active target.
+            // Matching stable identities add operations, not item stacks.
+            var result=new CraftPins();
+            if(!result.Restore(Serialize()))return false;
+            foreach(var next in incoming.Items)
+            {
+                var current=result.Find(next.Key);
+                if(current==null)
+                    result.pins.Add(new Pin(next.Key,next.Name,next.Batch,next.Operations));
+                else
+                {
+                    long quantity=(long)current.Operations+next.Operations;
+                    if(quantity>current.MaxOperations)return false;
+                    current.Operations=(int)quantity;
+                }
+            }
+            return Restore(result.Serialize());
+        }
         internal string Serialize()=>pins.Count==0?"":"v1|"+string.Join(",",pins.Select(p=>
             Uri.EscapeDataString(p.Key)+":"+Uri.EscapeDataString(p.Name)+":"+p.Operations.ToString(CultureInfo.InvariantCulture)));
         internal bool Restore(string value)

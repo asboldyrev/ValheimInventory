@@ -14,7 +14,7 @@ namespace ValheimInventory
 {
     // An explicitly opened compact recipe editor and material summary.
     // The future always-on tracker will use the same material calculation.
-    internal sealed class CraftPinPanel : IDisposable
+    internal sealed partial class CraftPinPanel : IDisposable
     {
         private const float Pad=CraftPinDock.Pad,Head=CraftPinDock.Head,RowHeight=CraftPinDock.RowHeight,Foot=CraftPinDock.Foot,MaterialRowHeight=CraftPinDock.MaterialRowHeight,MaterialHead=CraftPinDock.MaterialHead,NoteHeight=CraftPinDock.NoteHeight;
         private readonly RectTransform root;
@@ -26,9 +26,12 @@ namespace ValheimInventory
         private readonly CraftPinDockGeometry dock;
         private CraftPinDock.Placement placement;
         private float panelHeight;
-        private TMP_Text recipeTabText,materialTabText,pageLabel;
-        private Button previous,next,recipeTab,materialTab;
-        private bool resourceView;
+        private TMP_Text recipeTabText,materialTabText,setTabText,pageLabel;
+        private Button previous,next,recipeTab,materialTab,setTab;
+        private enum View { Recipes,Materials,Sets }
+        private View view;
+        private bool ResourceView=>view==View.Materials;
+        private bool SetsView=>view==View.Sets;
         private NativeCraftMaterials materials;
         private float nextMaterialCheck;
         private readonly List<Row> rows=new List<Row>();
@@ -75,6 +78,9 @@ namespace ValheimInventory
                 case "Remove pin":hint=T("Unpin recipe","Открепить рецепт","Rezept lösen");break;
                 case "One more batch":hint=T("Add one craft batch","Добавить одну партию","Eine Herstellung hinzufügen");break;
                 case "One less batch":hint=T("Subtract one craft batch","Убрать одну партию","Eine Herstellung abziehen");break;
+                case "Activate set":hint=T("Activate set","Активировать набор","Satz aktivieren");break;
+                case "Rename set":hint=T("Rename set","Переименовать набор","Satz umbenennen");break;
+                case "Delete set":hint=T("Delete set","Удалить набор","Satz löschen");break;
             }
             if(hint!=null)b.gameObject.AddComponent<SortButtonHover>().Changed=on=>toolbar.FilterHover(rect,()=>hint,on);
             return b;
@@ -97,9 +103,10 @@ namespace ValheimInventory
             var layer=panel.gameObject.AddComponent<Canvas>();layer.overrideSorting=true;
             toolbar.PlacePopupLayer(layer);
             panel.gameObject.AddComponent<GraphicRaycaster>();
-            float tabWidth=(width-2*Pad-24-9)/2;
-            recipeTab=Tab(Pad,tabWidth,()=>SwitchView(false),out recipeTabText);
-            materialTab=Tab(Pad+tabWidth+3,tabWidth,()=>SwitchView(true),out materialTabText);
+            float tabWidth=(width-2*Pad-24-9)/3;
+            recipeTab=Tab(Pad,tabWidth,()=>SwitchView(View.Recipes),out recipeTabText);
+            materialTab=Tab(Pad+tabWidth+3,tabWidth,()=>SwitchView(View.Materials),out materialTabText);
+            setTab=Tab(Pad+2*(tabWidth+3),tabWidth,()=>SwitchView(View.Sets),out setTabText);
             IconButton(panel,"Close pins",SortIcons.ClearIndex,width-Pad-24,Pad,24,Close);
             pageLabel=Label(panel,"",Pad+28,0,width-2*Pad-56,24,TextAlignmentOptions.Center);
             previous=IconButton(panel,"Previous page",SortIcons.PreviousIndex,Pad,0,24,()=>Move(-1));
@@ -117,10 +124,12 @@ namespace ValheimInventory
         }
         private void UpdateTabs()
         {
-            recipeTabText.text=T("Recipes","Рецепты","Rezepte")+" ("+keys.Length+")";
+            recipeTabText.text=T("Recipes","Рецепты","Rezepte")+(width>=285?" ("+keys.Length+")":"");
             materialTabText.text=T("Materials","Ресурсы","Material");
-            TintTab(recipeTab,recipeTabText,!resourceView);
-            TintTab(materialTab,materialTabText,resourceView);
+            setTabText.text=T("Sets","Наборы","Sätze");
+            TintTab(recipeTab,recipeTabText,view==View.Recipes);
+            TintTab(materialTab,materialTabText,ResourceView);
+            TintTab(setTab,setTabText,SetsView);
         }
         private static void TintTab(Button button,TMP_Text label,bool selected)
         {
@@ -129,15 +138,15 @@ namespace ValheimInventory
             colors.selectedColor=colors.normalColor;
             button.colors=colors;label.color=ModCore.UI.C(selected?Tone.Accent:Tone.Ink);
         }
-        private void SwitchView(bool resources)
+        private void SwitchView(View nextView)
         {
-            if(!Opened||resourceView==resources)return;
+            if(!Opened||view==nextView)return;
             foreach(var row in rows)if(row.Field!=null&&row.Field.isFocused)row.Field.DeactivateInputField();
-            resourceView=resources;page=0;Rebuild();
+            ResetSetDialog();view=nextView;page=0;Rebuild();
         }
         private void Move(int delta)
         {
-            if(!Opened||!resourceView&&!canEdit())return;
+            if(!Opened||SetsView&&setDialog!=SetDialog.None||view==View.Recipes&&!canEdit())return;
             page=Mathf.Clamp(page+delta,0,PageCount-1);Rebuild();
         }
         private int ResourceCapacity=>CraftPinDock.MaterialCapacity(capacity,materials?.Omitted.Count>0);
@@ -145,8 +154,8 @@ namespace ValheimInventory
         {
             get
             {
-                int count=resourceView?materials?.Items.Count??0:preferences.Pins.Items.Count;
-                int perPage=resourceView?ResourceCapacity:Math.Max(1,capacity);
+                int count=SetsView?preferences.Sets.Items.Count:ResourceView?materials?.Items.Count??0:preferences.Pins.Items.Count;
+                int perPage=ResourceView?ResourceCapacity:Math.Max(1,capacity);
                 return Math.Max(1,(count+perPage-1)/perPage);
             }
         }
@@ -164,16 +173,18 @@ namespace ValheimInventory
                 EquipmentPreview.DestroyNode(row.Root);
             }
             rows.Clear();
+            ClearSetControls();
         }
         private static string LocalName(string name)
             =>Localization.instance!=null?Localization.instance.Localize(name??""):name??"";
         private void Rebuild(NativeCraftMaterials snapshot=null)
         {
             if(!Opened)return;
+            CaptureSetDraft();
             closing=true;toolbar.ClearFilterHover();ClearRows();closing=false;
             keys=preferences.Pins.Items.Select(p=>p.Key).ToArray();
             language=ModCore.CurrentLanguage;
-            if(resourceView)
+            if(ResourceView)
             {
                 materials=snapshot??NativeCraftMaterials.Calculate(preferences.Pins,Player.m_localPlayer?.GetInventory());
                 nextMaterialCheck=Time.realtimeSinceStartup+.25f;
@@ -181,7 +192,8 @@ namespace ValheimInventory
             else materials=null;
             page=Mathf.Clamp(page,0,PageCount-1);
             UpdateTabs();
-            if(resourceView){BuildResources();return;}
+            if(SetsView){BuildSets();return;}
+            if(ResourceView){BuildResources();return;}
             var recipes=NativeCraftMaterials.Recipes();
             var visible=preferences.Pins.Items.Skip(page*capacity).Take(capacity).ToArray();
             float footer=Pad+Head+Math.Max(1,visible.Length)*RowHeight;
@@ -241,6 +253,7 @@ namespace ValheimInventory
         }
         private void PlaceFooter(float footer)
         {
+            pageLabel.gameObject.SetActive(true);previous.gameObject.SetActive(true);next.gameObject.SetActive(true);
             Place(pageLabel.rectTransform,Pad+28,footer,width-2*Pad-56,24);
             Place((RectTransform)previous.transform,Pad,footer,24,24);
             Place((RectTransform)next.transform,width-Pad-24,footer,24,24);
@@ -313,8 +326,9 @@ namespace ValheimInventory
         }
         private void UpdatePageButtons(bool enabled)
         {
-            previous.interactable=(resourceView||enabled)&&page>0;
-            next.interactable=(resourceView||enabled)&&page<PageCount-1;
+            if(SetsView&&setDialog!=SetDialog.None)return;
+            previous.interactable=(view!=View.Recipes||enabled)&&page>0;
+            next.interactable=(view!=View.Recipes||enabled)&&page<PageCount-1;
             pageLabel.text=(page+1)+" / "+PageCount;
         }
         internal void Update(bool enabled)
@@ -325,11 +339,18 @@ namespace ValheimInventory
             placement=nextPlacement;
             float w=placement.Bounds.Width;int count=placement.Capacity;
             if(Mathf.Abs(w-width)>.5f||count!=capacity)
-            {Close();width=w;capacity=count;Build();return;}
+            {CaptureSetDraft();CloseInternal(true);width=w;capacity=count;Build();return;}
             dock.Place(panel,placement,panelHeight);
-            if(!keys.SequenceEqual(preferences.Pins.Items.Select(p=>p.Key))||language!=ModCore.CurrentLanguage){Rebuild();return;}
+            if(language!=ModCore.CurrentLanguage){Rebuild();return;}
+            if(SetsView)
+            {
+                if(!keys.SequenceEqual(preferences.Pins.Items.Select(p=>p.Key)))
+                {keys=preferences.Pins.Items.Select(p=>p.Key).ToArray();UpdateTabs();}
+                UpdatePageButtons(enabled);UpdateSetControls(enabled);return;
+            }
+            if(!keys.SequenceEqual(preferences.Pins.Items.Select(p=>p.Key))){Rebuild();return;}
             UpdatePageButtons(enabled);
-            if(resourceView)
+            if(ResourceView)
             {
                 if(Time.realtimeSinceStartup>=nextMaterialCheck)
                 {
@@ -353,13 +374,15 @@ namespace ValheimInventory
                 row.Batch.text=pin.Batch>1?pin.Operations+" × "+pin.Batch:"";
             }
         }
-        internal void Close()
+        internal void Close()=>CloseInternal(false);
+        private void CloseInternal(bool preserveDialog)
         {
-            if(!Opened)return;
+            if(!Opened){if(!preserveDialog)ResetSetDialog();return;}
             // End an explicit edit before destroying the TMP control.
             foreach(var row in rows)if(row.Field!=null&&row.Field.isFocused)row.Field.DeactivateInputField();
             closing=true;toolbar.ClearFilterHover();ClearRows();
             EquipmentPreview.DestroyNode(panel);panel=null;materials=null;closing=false;
+            if(!preserveDialog)ResetSetDialog();
         }
         public void Dispose()=>Close();
     }
