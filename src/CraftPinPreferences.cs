@@ -7,6 +7,7 @@ namespace ValheimInventory
     {
         private readonly ConfigEntry<string> saved,savedSets;
         private readonly Action<string> log;
+        internal int Revision {get;private set;}
         internal readonly CraftPins Pins=new CraftPins();
         internal readonly CraftPinSets Sets=new CraftPinSets();
         internal CraftPinPreferences(ConfigFile config,Action<string> log)
@@ -21,7 +22,7 @@ namespace ValheimInventory
         {
             string previous=Pins.Serialize();
             if(!change())return false;
-            try{saved.Value=Pins.Serialize();return true;}
+            try{saved.Value=Pins.Serialize();unchecked{Revision++;}return true;}
             catch(Exception e){Pins.Restore(previous);log("Unable to save recipe pins: "+e.Message);return false;}
         }
         private bool ChangeSets(Func<bool> change)

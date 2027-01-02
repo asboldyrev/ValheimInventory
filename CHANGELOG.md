@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.52 (experimental)
+- Add an optional always-compact, non-interactive HUD of aggregated pinned-recipe materials, with live inventory/needed counts and missing materials first. Hide when no plan is active or the explicit editor is open.
+- Dock in measured free screen space in gameplay, inventory, crafting stations, containers and the native building menu, accounting for vanilla HUD and known ValheimHUD/navigation widgets across canvas scales. Fit fewer rows or hide if space is insufficient; show overflow and unresolved-recipe counts. Keep the existing editor for all recipes, sets and detailed resources.
+- Hide on loading, portals, death, map, settings and other modal gameplay contexts. Add one settings toggle (on by default); use Core interface scale with no additional layout dependency.
+
 ## 0.1.51 (experimental)
 - Show a small gold Lucide pin badge on pinned building tiles in the native build menu, updating against each tile's current piece identity after tab/tool changes, pin toggles and completed targets. The badge is non-interactive, uses no native favorite state and normally docks in the lower-right corner.
 - Keep the shortcut and progress tracking independent if rendering indicators is unavailable.

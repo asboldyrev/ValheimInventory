@@ -129,6 +129,7 @@ namespace ValheimInventory
             if(pinPanel==null)pinPanel=new CraftPinPanel(root,searchBar,inputGuard,pinPreferences,CanChangeFavorites);
             try{pinPanel.Toggle();}catch(Exception e){log("Recipe pin panel unavailable: "+e.Message);pinPanel.Dispose();pinPanel=null;}
         }
+        internal bool PinEditorOpen=>pinPanel?.Opened==true;
         internal bool SearchFocused=>searchBar!=null&&(searchBar.Focused||pinPanel?.Focused==true||inputGuard.Blocks);
 
         internal CraftingPreview(Action<string> log,CraftSortPreferences sortPreferences,CraftFilterPreferences filterPreferences,CraftFavoritePreferences favoritePreferences,CraftPinPreferences pinPreferences) { this.pinPreferences=pinPreferences;this.filterPreferences=filterPreferences;this.favoritePreferences=favoritePreferences;this.sortPreferences=sortPreferences;this.log=log;search=new NativeCraftSearch(log,favoritePreferences);inputGuard=new CraftSearchInputGuard(log); }

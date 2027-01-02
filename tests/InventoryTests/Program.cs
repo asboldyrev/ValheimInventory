@@ -1291,6 +1291,20 @@ buildingMaterials.Add("wood",8,1);
 Check(buildingMaterials.Required["wood"]==14,"Shared building and craft material needs sum by operation count");
 Console.WriteLine("Building recipe identity, mixed sets and progress tests passed.");
 
+var trackerScreen=new CraftPinDock.Area(0,0,2048,1152);
+var trackerMap=new CraftPinDock.Area(1690,30,330,255);
+var trackerLegend=new CraftPinDock.Area(1690,290,330,90);
+var trackerHud=new[]{trackerMap,trackerLegend,new CraftPinDock.Area(20,820,460,255),new CraftPinDock.Area(900,510,230,130)};
+Check(RecipeTrackerLayout.TryPlace(trackerScreen,trackerHud,trackerMap,RecipeTrackerLayout.Context.Gameplay,8,0,out var trackerGame)&&trackerGame.Rows==8&&trackerGame.Bounds.X>1500&&trackerGame.Bounds.Y>=trackerLegend.Bottom,"Gameplay tracker docks below real map/legend");
+Check(RecipeTrackerLayout.TryPlace(trackerScreen,dockOccupied,dockStation,RecipeTrackerLayout.Context.Station,9,0,out var trackerStation)&&trackerStation.Bounds.Right<=dockStation.X&&dockOccupied.All(o=>!trackerStation.Bounds.Overlaps(o,RecipeTrackerLayout.Gap)),"Station tracker fits outside active windows");
+Check(RecipeTrackerLayout.TryPlace(trackerScreen,withChest,dockStation,RecipeTrackerLayout.Context.Station,20,2,out var trackerChest)&&trackerChest.Rows<=RecipeTrackerLayout.MaxRows&&withChest.All(o=>!trackerChest.Bounds.Overlaps(o,RecipeTrackerLayout.Gap)),"Tracker with chest and omitted/overflow footers avoids windows");
+var buildWindow=new CraftPinDock.Area(370,570,1250,520);
+Check(RecipeTrackerLayout.TryPlace(trackerScreen,new[]{buildWindow,trackerMap},buildWindow,RecipeTrackerLayout.Context.Building,6,0,out var trackerBuild)&&!trackerBuild.Bounds.Overlaps(buildWindow,RecipeTrackerLayout.Gap),"Building tracker stays clear of actual construction menu");
+var shortScreen=new CraftPinDock.Area(0,0,480,330);
+Check(RecipeTrackerLayout.TryPlace(shortScreen,Array.Empty<CraftPinDock.Area>(),default,RecipeTrackerLayout.Context.Gameplay,30,1,out var trackerShort)&&trackerShort.Rows<RecipeTrackerLayout.MaxRows&&trackerShort.Bounds.Height==RecipeTrackerLayout.Height(trackerShort.Rows,30,1),"Short screens reduce row count and reserve both footer lines");
+Check(!RecipeTrackerLayout.TryPlace(shortScreen,new[]{shortScreen},default,RecipeTrackerLayout.Context.Inventory,5,0,out _),"Occupied screen hides the HUD instead of overlaying interaction surfaces");
+Console.WriteLine("Adaptive compact recipe HUD geometry tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

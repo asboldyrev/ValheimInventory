@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.51";
+        public const string Version = "0.1.52";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -35,6 +35,8 @@ namespace ValheimInventory
         private CraftingPreview crafting;
         private NativeCraftProgress craftProgress;
         private NativeBuildingPins buildingPins;
+        private CompactRecipeTracker recipeTracker;
+        private ConfigEntry<bool> showRecipeTracker;
         private ConfigEntry<bool> craftingEnabled;
         private ConfigEntry<CraftRecipeView> recipeView;
         private bool craftingFailed,declutterPresent;
@@ -80,6 +82,9 @@ namespace ValheimInventory
             craftSettings.AddHotkey("togglebuildingpin",pinKey,
                 ()=>ModCore.Translate("Pin / unpin hovered building","Закрепить / открепить постройку под курсором","Bauwerk unter Mauszeiger anheften / lösen"),
                 ()=>buildingPins?.ToggleHovered());
+            showRecipeTracker=Config.Bind("Recipe pins","Show resource tracker",true,
+                "Show a compact passive materials tracker in free HUD space whenever a plan is active.");
+            craftSettings.AddToggle(showRecipeTracker,()=>ModCore.Translate("Show pinned recipe materials","Показывать ресурсы закреплённых рецептов","Material angehefteter Rezepte anzeigen"));
             var pinPreferences=new CraftPinPreferences(Config,m=>Logger.LogWarning(m));
             crafting=new CraftingPreview(m=>Logger.LogInfo(m),new CraftSortPreferences(Config,registration),new CraftFilterPreferences(Config,m=>Logger.LogWarning(m)),new CraftFavoritePreferences(Config,m=>Logger.LogWarning(m)),pinPreferences);
             foreach(var mod in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
@@ -94,6 +99,7 @@ namespace ValheimInventory
                 buildingPins=new NativeBuildingPins(pinPreferences,()=>isActiveAndEnabled&&craftingEnabled.Value&&!craftingFailed,
                     ()=>CraftSearchFocused,m=>Logger.LogWarning(m));
                 buildingPins.Install();
+                recipeTracker=new CompactRecipeTracker(pinPreferences,m=>Logger.LogWarning(m));
             }
             locks = new ManualSlotLocks(Config,registration,ToggleHoveredLock);
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
@@ -131,7 +137,7 @@ namespace ValheimInventory
 
         private void LateUpdate()
         {
-            if (view == null || failed) { TickCrafting(); TickQuickSlots(); return; }
+            if (view == null || failed) { TickCrafting(); TickQuickSlots(); TickRecipeTracker(); return; }
             bool arrangementEnabled = preview.Value && arrange.Value;
             if (lastArrangeEnabled != arrangementEnabled)
             {
@@ -164,6 +170,13 @@ namespace ValheimInventory
             }
             TickCrafting();
             TickQuickSlots();
+            TickRecipeTracker();
+        }
+
+        private void TickRecipeTracker()
+        {
+            recipeTracker?.Tick(isActiveAndEnabled&&craftingEnabled.Value&&!craftingFailed&&showRecipeTracker.Value,
+                crafting?.PinEditorOpen==true,InventoryGui.IsVisible()||view?.VisualsVisible==true||crafting?.VisualsVisible==true);
         }
 
         private void TickCrafting()
@@ -222,7 +235,7 @@ namespace ValheimInventory
             catch (Exception e) { quickViewFailed = true; quickSlots.Hide(); Logger.LogWarning("Quick slot display disabled: " + e); }
         }
 
-        private void OnDisable() { buildingPins?.HideBadges(); crafting?.Restore(); view?.Restore(); quickSlots?.Hide(); }
-        private void OnDestroy() { buildingPins?.Dispose(); craftProgress?.Dispose(); crafting?.Dispose(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
+        private void OnDisable() { recipeTracker?.Hide(); buildingPins?.HideBadges(); crafting?.Restore(); view?.Restore(); quickSlots?.Hide(); }
+        private void OnDestroy() { recipeTracker?.Dispose(); buildingPins?.Dispose(); craftProgress?.Dispose(); crafting?.Dispose(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
     }
 }
