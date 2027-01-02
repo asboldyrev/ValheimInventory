@@ -1,10 +1,10 @@
 {
   "name": "ValheimInventory",
-  "version_number": "0.1.54",
-  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/experimental/0.1.54",
-  "description": "Experimental unified inventory window with native equipment cells and virtual quick slots.",
+  "version_number": "1.0.0",
+  "website_url": "https://github.com/asboldyrev/ValheimInventory/tree/release/1.0.0",
+  "description": "Client-side inventory, equipment and quick slots, chest sorting, crafting search and filters, favorites, recipe plans, upgrades and a compact resource tracker.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360",
-    "asboldyrev-ValheimModCore-0.2.1"
+    "asboldyrev-ValheimModCore-0.2.4"
   ]
 }

@@ -21,4 +21,4 @@ This follows the current automatic-equipment placement and empty-lock reservatio
 
 ## Initial publication
 
-Upgrade tracking in 0.1.54 has been checked in-game by the owner and appears to work. All three deferred features are outside the initial publication scope; proceed with final verification and release preparation when requested.
+Upgrade tracking in 0.1.54 has been checked in-game by the owner and appears to work. All three deferred features are outside the initial publication scope; proceed with initial public release 1.0.0; no deferred feature is included.

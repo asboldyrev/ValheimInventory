@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: asboldyrev/ValheimModCore
-          ref: 7da3eec3c038f7e6332f8f7e0ba35b85ec2a7f5c
+          ref: 41adf001e74fc93fc53fa759833126ea92748579
           path: _core
       - uses: actions/setup-dotnet@v4
         with:

@@ -3,9 +3,28 @@ import struct
 import zlib
 import zipfile
 import json
+import re
+import xml.etree.ElementTree as ET
 
 root = Path(__file__).parent
-manifest = json.loads((root / "manifest.json").read_text())
+manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+version = manifest["version_number"]
+assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Invalid package version"
+assert manifest["name"] == "ValheimInventory"
+assert 0 < len(manifest["description"]) <= 250, "Invalid description length"
+assert manifest["website_url"].startswith("https://")
+assert len(manifest["dependencies"]) == len(set(manifest["dependencies"])) == 2
+assert all(re.fullmatch(r"[A-Za-z0-9_]+-[A-Za-z0-9_]+-[0-9]+\.[0-9]+\.[0-9]+", d) for d in manifest["dependencies"])
+plugin = (root / "src/InventoryPlugin.cs").read_text(encoding="utf-8")
+assert re.search(r'public const string Version = "' + re.escape(version) + r'";', plugin), "Plugin version mismatch"
+assert ET.parse(root / "src/ValheimInventory.csproj").findtext("./PropertyGroup/Version") == version, "Project version mismatch"
+dll = root / "src/bin/Release/net462/ValheimInventory.dll"
+assert dll.is_file() and dll.stat().st_size > 1024, "Missing compiled plugin"
+with dll.open("rb") as f:
+    assert f.read(2) == b"MZ", "Plugin is not a PE assembly"
+assert (root / "README.md").stat().st_size > 0
+assert (root / "LICENSE").stat().st_size > 0
+assert (root / "THIRD_PARTY_NOTICES.md").stat().st_size > 0
 
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
@@ -35,8 +54,13 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for name in ("manifest.json", "README.md", "LICENSE", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md"):
         z.write(root / name, name)
     z.writestr("icon.png", icon)
-    z.write(root / "src/bin/Release/net462/ValheimInventory.dll", "plugins/ValheimInventory.dll")
+    z.write(dll, "plugins/ValheimInventory.dll")
 with zipfile.ZipFile(out) as z:
     assert z.testzip() is None
     assert set(z.namelist()) == {"manifest.json", "README.md", "LICENSE", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md", "icon.png", "plugins/ValheimInventory.dll"}
-print(out)
+    packed_manifest = json.loads(z.read("manifest.json"))
+    assert packed_manifest == manifest
+    packed_icon = z.read("icon.png")
+    assert packed_icon[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", packed_icon[16:24]) == (256, 256)
+    assert z.read("plugins/ValheimInventory.dll") == dll.read_bytes()
+print(f"Verified Thunderstore package {out.name} ({out.stat().st_size} bytes): manifest {version}, 256x256 PNG, release DLL and all required documentation.")
