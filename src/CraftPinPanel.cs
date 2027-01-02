@@ -16,13 +16,16 @@ namespace ValheimInventory
     // The future always-on tracker will use the same material calculation.
     internal sealed class CraftPinPanel : IDisposable
     {
-        private const float Pad=7,Head=29,RowHeight=42,Foot=27,MaterialRowHeight=30,MaterialHead=17,NoteHeight=22;
+        private const float Pad=CraftPinDock.Pad,Head=CraftPinDock.Head,RowHeight=CraftPinDock.RowHeight,Foot=CraftPinDock.Foot,MaterialRowHeight=CraftPinDock.MaterialRowHeight,MaterialHead=CraftPinDock.MaterialHead,NoteHeight=CraftPinDock.NoteHeight;
         private readonly RectTransform root;
         private readonly CraftSearchBar toolbar;
         private readonly CraftSearchInputGuard guard;
         private readonly CraftPinPreferences preferences;
         private readonly Func<bool> canEdit;
         private RectTransform panel;
+        private readonly CraftPinDockGeometry dock;
+        private CraftPinDock.Placement placement;
+        private float panelHeight;
         private TMP_Text recipeTabText,materialTabText,pageLabel;
         private Button previous,next,recipeTab,materialTab;
         private bool resourceView;
@@ -44,7 +47,7 @@ namespace ValheimInventory
             internal Button Minus,Plus,Remove;
         }
         internal CraftPinPanel(RectTransform root,CraftSearchBar toolbar,CraftSearchInputGuard guard,CraftPinPreferences preferences,Func<bool> canEdit)
-        {this.root=root;this.toolbar=toolbar;this.guard=guard;this.preferences=preferences;this.canEdit=canEdit;}
+        {this.root=root;this.toolbar=toolbar;this.guard=guard;this.preferences=preferences;this.canEdit=canEdit;dock=new CraftPinDockGeometry(root,toolbar.OverlayHost);}
         internal bool Opened=>panel!=null;
         internal bool Focused=>rows.Any(r=>r.Field!=null&&r.Field.isFocused);
         private static string T(string en,string ru,string de)=>ModCore.Translate(en,ru,de);
@@ -76,33 +79,24 @@ namespace ValheimInventory
             if(hint!=null)b.gameObject.AddComponent<SortButtonHover>().Changed=on=>toolbar.FilterHover(rect,()=>hint,on);
             return b;
         }
-        private bool Geometry(out float w,out int count)
-        {
-            w=root!=null?Mathf.Min(324,root.rect.width-12):0;
-            count=root!=null?Mathf.Clamp(Mathf.FloorToInt((root.rect.height-100-Head-Foot-2*Pad)/RowHeight),0,5):0;
-            return w>=240&&count>=1;
-        }
         internal void Toggle()
         {
             if(Opened){Close();return;}
-            if(!canEdit()||!Geometry(out width,out capacity))return;
-            toolbar.ClearFilterHover();toolbar.Blur();page=0;Build();
+            if(!canEdit())return;
+            toolbar.ClearFilterHover();toolbar.Blur();
+            if(!dock.TryGet(out placement,true)){toolbar.SetPinSpaceUnavailable(true);return;}
+            toolbar.SetPinSpaceUnavailable(false);
+            width=placement.Bounds.Width;capacity=placement.Capacity;page=0;Build();
         }
         private void Build()
         {
-            panel=InventoryCellSkin.OpaqueWindow(root,"ValheimInventory.RecipePins");
+            // The editor and tooltip are siblings under the same root canvas,
+            // not nested under the crafting window's sorting / clipping group.
+            panel=InventoryCellSkin.OpaqueWindow(toolbar.OverlayHost,"ValheimInventory.RecipePins");
             panel.SetAsLastSibling();panel.GetComponent<Image>().raycastTarget=true;
-            var parentCanvas=root.GetComponentInParent<Canvas>();
-            if(parentCanvas!=null)
-            {
-                var baseCanvas=parentCanvas.rootCanvas;
-                var layer=panel.gameObject.AddComponent<Canvas>();layer.overrideSorting=true;layer.sortingLayerID=baseCanvas.sortingLayerID;
-                int order=baseCanvas.sortingOrder;
-                foreach(var c in root.GetComponentsInChildren<Canvas>(true))
-                    if(c!=layer&&c.isActiveAndEnabled&&c.sortingLayerID==layer.sortingLayerID)order=Mathf.Max(order,c.sortingOrder);
-                layer.sortingOrder=Mathf.Min(32767,order+1);
-                panel.gameObject.AddComponent<GraphicRaycaster>();
-            }
+            var layer=panel.gameObject.AddComponent<Canvas>();layer.overrideSorting=true;
+            toolbar.PlacePopupLayer(layer);
+            panel.gameObject.AddComponent<GraphicRaycaster>();
             float tabWidth=(width-2*Pad-24-9)/2;
             recipeTab=Tab(Pad,tabWidth,()=>SwitchView(false),out recipeTabText);
             materialTab=Tab(Pad+tabWidth+3,tabWidth,()=>SwitchView(true),out materialTabText);
@@ -146,7 +140,7 @@ namespace ValheimInventory
             if(!Opened||!resourceView&&!canEdit())return;
             page=Mathf.Clamp(page+delta,0,PageCount-1);Rebuild();
         }
-        private int ResourceCapacity=>Math.Max(1,Math.Min(6,Mathf.FloorToInt((capacity*RowHeight-MaterialHead-(materials?.Omitted.Count>0?NoteHeight:0))/MaterialRowHeight)));
+        private int ResourceCapacity=>CraftPinDock.MaterialCapacity(capacity,materials?.Omitted.Count>0);
         private int PageCount
         {
             get
@@ -192,9 +186,7 @@ namespace ValheimInventory
             var visible=preferences.Pins.Items.Skip(page*capacity).Take(capacity).ToArray();
             float footer=Pad+Head+Math.Max(1,visible.Length)*RowHeight;
             float height=footer+Foot+Pad;
-            // Keep the title/recipe list available; this explicit overlay
-            // occupies the right-hand details only while being managed.
-            Place(panel,root.rect.width-width-6,root.rect.height-height-6,width,height);
+            panelHeight=height;dock.Place(panel,placement,panelHeight);
             if(visible.Length==0)
             {
                 var empty=Ui.Node(panel,"Empty");Place(empty,Pad,Pad+Head,width-2*Pad,RowHeight);
@@ -245,7 +237,7 @@ namespace ValheimInventory
                 rows.Add(row);
             }
             PlaceFooter(footer);
-            Update(true);
+            Update(canEdit());
         }
         private void PlaceFooter(float footer)
         {
@@ -261,7 +253,7 @@ namespace ValheimInventory
             float footer=Pad+Head+MaterialHead+Math.Max(1,visible.Length)*MaterialRowHeight;
             if(materials.Omitted.Count>0)footer+=NoteHeight;
             float height=footer+Foot+Pad;
-            Place(panel,root.rect.width-width-6,root.rect.height-height-6,width,height);
+            panelHeight=height;dock.Place(panel,placement,panelHeight);
             var heading=Ui.Node(panel,"Material amounts");
             Place(heading,Pad,Pad+Head,inner,MaterialHead);
             var caption=Label(heading,T("On hand / Needed","В инв. / Нужно","Inventar / Bedarf"),inner-countWidth,0,countWidth,MaterialHead,TextAlignmentOptions.MidlineRight);
@@ -328,9 +320,13 @@ namespace ValheimInventory
         internal void Update(bool enabled)
         {
             if(!Opened)return;
-            if(!root.gameObject.activeInHierarchy||!Geometry(out float w,out int count)){Close();return;}
+            if(!root.gameObject.activeInHierarchy){Close();return;}
+            if(!dock.TryGet(out var nextPlacement)){Close();toolbar.SetPinSpaceUnavailable(true);return;}
+            placement=nextPlacement;
+            float w=placement.Bounds.Width;int count=placement.Capacity;
             if(Mathf.Abs(w-width)>.5f||count!=capacity)
-            {Close();width=w;capacity=count;if(enabled)Build();return;}
+            {Close();width=w;capacity=count;Build();return;}
+            dock.Place(panel,placement,panelHeight);
             if(!keys.SequenceEqual(preferences.Pins.Items.Select(p=>p.Key))||language!=ModCore.CurrentLanguage){Rebuild();return;}
             UpdatePageButtons(enabled);
             if(resourceView)

@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.46";
+        public const string Version = "0.1.47";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -122,8 +122,7 @@ namespace ValheimInventory
 
         private void LateUpdate()
         {
-            TickCrafting();
-            if (view == null || failed) { TickQuickSlots(); return; }
+            if (view == null || failed) { TickCrafting(); TickQuickSlots(); return; }
             bool arrangementEnabled = preview.Value && arrange.Value;
             if (lastArrangeEnabled != arrangementEnabled)
             {
@@ -154,6 +153,7 @@ namespace ValheimInventory
                 view.Restore();
                 Logger.LogWarning("Equipment preview disabled; vanilla layout restored: " + e);
             }
+            TickCrafting();
             TickQuickSlots();
         }
 

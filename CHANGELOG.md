@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.47 (experimental)
+- Dock the active recipe and material editor beside the crafting station using live window bounds, with compact pagination and a safe description-only fallback. Do not cover inventory, chest, repair or the craft action.
+- Put editor and hover hints on the same root canvas and keep tooltips above the hovered overlay, including when switching ingredients.
+
 ## 0.1.46 (experimental)
 - Add a compact Materials tab beside Recipes in the active pin editor. Aggregate direct fixed ingredient requirements across remaining crafting batches, show live player-inventory vs required counts, and flag unresolved or alternative-ingredient recipes without inventing totals.
 - Decrement the matching active pin only after a native local-player creation operation actually delivers a complete output batch. Remove completed pins; keep favorites unchanged. Ignore failed/cancelled crafts, upgrades, ordinary pickups and chest transfers. No adaptive HUD or saved sets yet.

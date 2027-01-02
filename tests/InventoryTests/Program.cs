@@ -1206,6 +1206,36 @@ for(int n=0;n<3;n++)hugeTotals.Add("huge",int.MaxValue,int.MaxValue);
 Check(hugeTotals.Required["huge"]==long.MaxValue,"Material totals saturate rather than overflow");
 Console.WriteLine("Recipe material totals and progress tests passed.");
 
+// Pin editor must not cover an active native action or inventory frame.
+var recipeDockScreen=new CraftPinDock.Area(0,0,2048,1152);
+var dockStation=new CraftPinDock.Area(1386,202,630,716);
+var dockInventory=new CraftPinDock.Area(40,10,936,505);
+var dockCharacter=new CraftPinDock.Area(1386,32,630,159);
+var dockRepair=new CraftPinDock.Area(1324,348,70,68);
+var dockOccupied=new[]{dockStation,dockInventory,dockCharacter,dockRepair};
+Check(CraftPinDock.TryPlace(recipeDockScreen,dockStation,dockOccupied,default,Array.Empty<CraftPinDock.Area>(),out var pinDock),"Pin editor finds external gap");
+Check(!pinDock.InDescription&&pinDock.Capacity==5&&pinDock.Bounds.Width==324&&pinDock.Bounds.Right<=dockStation.X,"Prefer full-size external dock on left of station");
+Check(dockOccupied.All(r=>!pinDock.Bounds.Overlaps(r,CraftPinDock.Gap))&&recipeDockScreen.Contains(pinDock.Bounds),"External editor never covers repair, station, inventory or character window");
+var dockChest=new CraftPinDock.Area(40,516,926,457);
+var dockSort=new CraftPinDock.Area(968,510,37,190);
+var withChest=dockOccupied.Concat(new[]{dockChest,dockSort}).ToArray();
+Check(CraftPinDock.TryPlace(recipeDockScreen,dockStation,withChest,default,Array.Empty<CraftPinDock.Area>(),out var recipeChestDock)&&withChest.All(r=>!recipeChestDock.Bounds.Overlaps(r,CraftPinDock.Gap)),"Dock avoids chest and detached sort toolbar");
+var tightScreen=new CraftPinDock.Area(0,0,1200,760);
+var tightStation=new CraftPinDock.Area(600,0,600,760);
+var tightBag=new CraftPinDock.Area(0,0,600,760);
+var tightDesc=new CraftPinDock.Area(810,200,375,220);
+var tightCraft=new CraftPinDock.Area(810,650,375,60);
+Check(CraftPinDock.TryPlace(tightScreen,tightStation,new[]{tightBag,tightStation},tightDesc,new[]{tightBag,tightCraft},out var fallbackDock)&&fallbackDock.InDescription&&tightDesc.Contains(fallbackDock.Bounds)&&!fallbackDock.Bounds.Overlaps(tightCraft,CraftPinDock.Gap),"Small-screen fallback is restricted to the safe description above craft");
+Check(!CraftPinDock.TryPlace(tightScreen,tightStation,new[]{tightBag,tightStation},default,new[]{tightBag,tightCraft},out _),"No unsafe overlay if no free space exists");
+for(int c=1;c<=5;c++)
+{
+    float maxH=CraftPinDock.ReservedHeight(c);
+    Check(maxH>=2*CraftPinDock.Pad+CraftPinDock.Head+CraftPinDock.Foot+c*CraftPinDock.RowHeight,"Reserve recipe page height");
+    foreach(bool note in new[]{false,true})
+        Check(maxH>=2*CraftPinDock.Pad+CraftPinDock.Head+CraftPinDock.Foot+CraftPinDock.MaterialHead+CraftPinDock.MaterialCapacity(c,note)*CraftPinDock.MaterialRowHeight+(note?CraftPinDock.NoteHeight:0),"Reserve largest material page height");
+}
+Console.WriteLine("Recipe pin docking geometry tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

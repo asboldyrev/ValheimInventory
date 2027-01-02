@@ -32,7 +32,7 @@ namespace ValheimInventory
         private Button modeButton,favoritesButton,pinsButton;
         private Image pinsGlyph;
         private int pinCount;
-        private bool pinsOpen;
+        private bool pinsOpen,pinSpaceUnavailable;
         private Image favoritesGlyph;
         private bool favoritesOnly;
         private TextMeshProUGUI modeLabel;
@@ -49,6 +49,19 @@ namespace ValheimInventory
         private bool displayedEnabled;
         private string language;
         internal RectTransform Header=>header;
+        internal RectTransform OverlayHost=>tipHost;
+        internal void SetPinSpaceUnavailable(bool unavailable){pinSpaceUnavailable=unavailable;}
+        internal void PlacePopupLayer(Canvas layer)
+        {
+            if(tipHost==null||layer==null)return;
+            var baseCanvas=tipHost.GetComponent<Canvas>();
+            layer.sortingLayerID=baseCanvas.sortingLayerID;
+            int order=baseCanvas.sortingOrder;
+            foreach(var canvas in tipHost.GetComponentsInChildren<Canvas>(false))
+                if(canvas!=layer&&canvas!=tipCanvas&&canvas.isActiveAndEnabled&&canvas.sortingLayerID==layer.sortingLayerID)
+                    order=Mathf.Max(order,canvas.sortingOrder);
+            layer.sortingOrder=Mathf.Min(32767,order+1);
+        }
         internal string Text=>input!=null?input.text:"";
         internal bool Focused=>input!=null && input.isFocused;
         private CraftSearchBar(ScrollRect scroll,CraftSearchInputGuard inputGuard,Action<CraftRecipeSort> toggle,Action toggleMode,Action toggleFavorites,Action togglePins){this.scroll=scroll;this.inputGuard=inputGuard;this.toggle=toggle;this.toggleMode=toggleMode;this.toggleFavorites=toggleFavorites;this.togglePins=togglePins;}
@@ -222,7 +235,8 @@ namespace ValheimInventory
             }
         }
         internal Sprite IconSprite(int index)=>icons.Get(index);
-        private string PinsHelp()=>ModCore.Translate("Pinned recipes","Закреплённые рецепты","Angeheftete Rezepte")+" ("+pinCount+")";
+        private string PinsHelp()=>ModCore.Translate("Pinned recipes","Закреплённые рецепты","Angeheftete Rezepte")+" ("+pinCount+")"+
+            (pinSpaceUnavailable?Environment.NewLine+ModCore.Translate("Not enough free space","Недостаточно свободного места","Nicht genug freier Platz"):"");
         internal void UpdatePins(int count,bool opened,bool enabled)
         {
             pinCount=count;pinsOpen=opened;
@@ -370,6 +384,14 @@ namespace ValheimInventory
                 measuredHeight=Mathf.Max(measuredHeight,finalHeight);
                 measuredHelp=help;measuredMaxWidth=maxWidth;
             }
+            // Re-evaluate the hovered overlay's layer for every target, not
+            // just when the tooltip first becomes visible. Both the pin editor
+            // and this tooltip live under the same canvas and the hint never
+            // participates in raycasting.
+            var anchorCanvas=target.GetComponentInParent<Canvas>();
+            if(anchorCanvas!=null&&anchorCanvas.sortingLayerID==tipCanvas.sortingLayerID&&anchorCanvas.sortingOrder>=tipCanvas.sortingOrder)
+                tipCanvas.sortingOrder=Mathf.Min(32767,anchorCanvas.sortingOrder+1);
+            if(sortTip.GetSiblingIndex()!=tipHost.childCount-1)sortTip.SetAsLastSibling();
             float w=measuredWidth,h=measuredHeight;
             var anchor=Bounds(target,tipHost);
             float scaledW=w*scale,scaledH=h*scale;

@@ -166,3 +166,9 @@ For 0.1.23: back up the character. Mix resources, food, weapons and different-qu
 - Verify alternative-ingredient recipes and missing modded recipes are explicitly marked as omitted from the fixed material totals and remain manageable. Counts are player inventory only, not chests or projected intermediate crafts.
 - Check BepInEx log for native progress installation or safe unsupported-signature warning; no game crafting changes if the hook is unsupported. In-game verification is required for the native delivery observer, including stack merges, inventory changes from other mods and native upgrades.
 - Test switching Recipes/Materials after editing a field, selecting stations, list/grid, hiding/closing inventory, settings, and narrow UI scale. Resource rows update live while open; no additional permanent overlay. Existing input guard remains intact.
+
+
+## 0.1.47 — recipe pin editor dock and tooltip z-order
+- Reproduce the 2048x1152 station screenshot with equipment enabled and the Materials tab open. The editor must sit in free space beside the station; selected recipe details, resource icons, Create/Upgrade, repair and the recipe list remain usable. Hover every ingredient, especially the last row: the entire opaque tooltip is above the editor, does not intercept clicks, and is clamped to the screen.
+- Repeat on the Recipes tab, with equipment off/on, inventory sort toolbar detached, chest open if applicable, UI scale/resolution changes, and different numbers of pins; the editor does not jump when a recipe completes. Page capacity may shrink to fit; if no external space exists, use only a measured free description region above the native requirements and craft action. No unsafe overlay if even that region is unavailable.
+- Check quantity input focus, close, station changes, inventory close, settings, death and reopen. The detached canvas must not remain visible after the parent crafting UI disappears.
