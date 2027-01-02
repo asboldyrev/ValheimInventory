@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace ValheimInventory
 {
-    // Plans count crafting operations; display quantities of the actual output.
+    // Plans count crafting or construction operations; display quantities of the actual output.
     internal sealed class CraftPins
     {
         internal sealed class Pin
@@ -13,6 +13,7 @@ namespace ValheimInventory
             internal string Key {get;}
             internal string Name {get;}
             internal int Batch {get;}
+            internal bool IsBuilding=>Key.StartsWith(BuildingPrefix,StringComparison.Ordinal);
             internal int Operations {get;set;}
             internal int Quantity=>Batch*Operations;
             internal int MaxOperations=>Math.Min(9999,int.MaxValue/Batch);
@@ -22,9 +23,34 @@ namespace ValheimInventory
         private readonly List<Pin> pins=new List<Pin>();
         internal IReadOnlyList<Pin> Items=>pins;
         internal Pin Find(string key)=>pins.Find(p=>p.Key==key);
+        // Raw @ is never a recipe-name character in CraftFavorites.Key's
+        // escaped first segment. Keep existing v1 item recipe IDs unchanged.
+        private const string BuildingPrefix="@piece|";
+        internal static string BuildingKey(string prefab)
+        {
+            if(string.IsNullOrEmpty(prefab))return null;
+            const string clone="(Clone)";
+            if(prefab.EndsWith(clone,StringComparison.Ordinal))prefab=prefab.Substring(0,prefab.Length-clone.Length);
+            return string.IsNullOrEmpty(prefab)?null:BuildingPrefix+Uri.EscapeDataString(prefab)+"|1";
+        }
+        internal static string BuildingPrefab(string key)
+        {
+            if(key==null||!key.StartsWith(BuildingPrefix,StringComparison.Ordinal))return null;
+            var parts=key.Split('|');
+            if(parts.Length!=3||parts[1].Length==0||parts[2]!="1")return null;
+            try
+            {
+                string prefab=Uri.UnescapeDataString(parts[1]);
+                return BuildingKey(prefab)==key?prefab:null;
+            }
+            catch(Exception){return null;}
+        }
         private static bool BatchSize(string key,out int batch)
         {
-            batch=0;var parts=key?.Split('|');
+            batch=0;
+            if(key!=null&&key.StartsWith(BuildingPrefix,StringComparison.Ordinal))
+            {if(BuildingPrefab(key)==null)return false;batch=1;return true;}
+            var parts=key?.Split('|');
             return parts!=null&&parts.Length==3&&parts[1].Length>0&&
                 int.TryParse(parts[2],NumberStyles.None,CultureInfo.InvariantCulture,out batch)&&batch>0;
         }

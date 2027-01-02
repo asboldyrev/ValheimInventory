@@ -1270,6 +1270,27 @@ for(int setCapacity=1;setCapacity<=5;setCapacity++)
 }
 Console.WriteLine("Named recipe set snapshot and merge tests passed.");
 
+var wallKey=CraftPins.BuildingKey("wood_wall");
+var modPieceKey=CraftPins.BuildingKey("Мод:стена|%,");
+Check(wallKey==CraftPins.BuildingKey("wood_wall(Clone)")&&CraftPins.BuildingPrefab(modPieceKey)=="Мод:стена|%,","Building identity uses exact escaped prefab and strips clone suffix");
+Check(wallKey!=CraftFavorites.Key("@piece","wood_wall",1)&&CraftPins.BuildingPrefab(arrowsKey)==null,"Building key cannot collide with escaped crafting recipe");
+Check(CraftPins.BuildingKey(null)==null&&CraftPins.BuildingKey("(Clone)")==null,"Invalid building keys rejected");
+var construction=new CraftPins();
+Check(!construction.Toggle("@piece|wood_wall|2","Bad")&&construction.Toggle(wallKey,"$piece_woodwall")&&construction.Find(wallKey).IsBuilding&&construction.Find(wallKey).Batch==1,"Construction starts with one piece and rejects other batch sizes");
+Check(construction.SetQuantity(wallKey,3)&&construction.Toggle(arrowsKey,"Arrows")&&!construction.Find(arrowsKey).IsBuilding&&construction.Toggle(modPieceKey,"Mod"),"Mixed recipe and building plans");
+string constructionSaved=construction.Serialize();
+var constructionCopy=new CraftPins();
+Check(constructionCopy.Restore(constructionSaved)&&constructionCopy.Find(wallKey).Quantity==3&&constructionCopy.Find(modPieceKey).IsBuilding,"Mixed plan round trip");
+var constructionSets=new CraftPinSets();
+Check(constructionSets.Create("Build and craft",constructionSaved)&&constructionCopy.Complete(wallKey,1)&&constructionCopy.Find(wallKey).Quantity==2,"A successful placement counts one piece");
+Check(constructionSets.Items[0].Snapshot==constructionSaved&&constructionCopy.ApplySnapshot(constructionSaved,true)&&constructionCopy.Find(wallKey).Quantity==5&&constructionCopy.Find(arrowsKey).Quantity==40,"Mixed set snapshots and additive activation");
+Check(constructionCopy.ApplySnapshot(constructionSaved,false)&&constructionCopy.Complete(wallKey,3)&&constructionCopy.Find(wallKey)==null&&constructionCopy.Find(arrowsKey).Quantity==20,"Completed building target removed independently of craft target");
+var buildingMaterials=new CraftMaterialTotals();
+buildingMaterials.Add("wood",2,3);
+buildingMaterials.Add("wood",8,1);
+Check(buildingMaterials.Required["wood"]==14,"Shared building and craft material needs sum by operation count");
+Console.WriteLine("Building recipe identity, mixed sets and progress tests passed.");
+
 sealed class MockGrid { }
 sealed class MockItem { }
 struct MockPosition { public int X, Y; }

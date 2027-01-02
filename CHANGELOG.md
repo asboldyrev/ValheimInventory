@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.50 (experimental)
+- Add a configurable Core hotkey (Alt+P by default) for pinning/unpinning the actual native building-menu recipe under the pointer. Show a short localized notification; leave native selection and favorites unchanged.
+- Track construction targets by stable prefab identity alongside crafting targets, with quantity editing, persistent reusable sets, native piece icons and aggregated fixed materials.
+- Decrement one construction target after a successful local native placement only; failed placement and removal do not advance plans. Unsupported native signatures safely disable the corresponding feature.
+
 ## 0.1.49 (experimental)
 - Render the pinned recipe editor and its non-interactive tooltips on one shared sorting canvas, keeping hints as the last sibling after opening, changing pages or switching tabs.
 - Show full localized recipe names when hovering either the recipe icon or the entire label/batch area, without expanding rows or intercepting quantity buttons.

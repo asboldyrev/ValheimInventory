@@ -31,9 +31,9 @@ namespace ValheimInventory
             return result;
         }
         internal static string Name(string token)=>Localization.instance!=null?Localization.instance.Localize(token??""):token??"";
-        private static string PinName(CraftPins.Pin pin,Recipe recipe)
+        private static string PinName(CraftPins.Pin pin,Recipe recipe,Piece piece=null)
         {
-            string token=recipe?.m_item?.m_itemData?.m_shared?.m_name??pin.Name;
+            string token=piece?.m_name??recipe?.m_item?.m_itemData?.m_shared?.m_name??pin.Name;
             return !string.IsNullOrEmpty(token)?Name(token):Uri.UnescapeDataString(pin.Key.Split('|')[1]);
         }
         internal static NativeCraftMaterials Calculate(CraftPins pins,Inventory inventory)
@@ -42,27 +42,30 @@ namespace ValheimInventory
             var totals=new CraftMaterialTotals();
             var definitions=new Dictionary<string,ItemDrop.ItemData>(StringComparer.Ordinal);
             var recipes=Recipes();
+            var buildings=NativeBuildPieces.Resolve(pins);
             foreach(var pin in pins.Items)
             {
                 recipes.TryGetValue(pin.Key,out var recipe);
-                if(recipe==null||recipe.m_resources==null||recipe.m_requireOnlyOneIngredient)
+                buildings.TryGetValue(pin.Key,out var piece);
+                var resources=pin.IsBuilding?piece?.m_resources:recipe?.m_resources;
+                if(resources==null||(!pin.IsBuilding&&recipe.m_requireOnlyOneIngredient))
                 {
-                    snapshot.Omitted.Add(PinName(pin,recipe));continue;
+                    snapshot.Omitted.Add(PinName(pin,recipe,piece));continue;
                 }
                 // Validate the entire recipe first, so an unavailable modded
                 // ingredient never produces a misleading partial total.
                 var ingredients=new List<KeyValuePair<ItemDrop.ItemData,int>>();
                 bool valid=true;
-                foreach(var resource in recipe.m_resources)
+                foreach(var resource in resources)
                 {
-                    if(resource==null||resource.m_resItem==null)continue;
+                    if(resource==null||(!pin.IsBuilding&&resource.m_resItem==null))continue;
                     int count=resource.GetAmount(1);
                     if(count<=0)continue;
                     var item=resource.m_resItem?.m_itemData;
                     if(string.IsNullOrEmpty(item?.m_shared?.m_name)){valid=false;break;}
                     ingredients.Add(new KeyValuePair<ItemDrop.ItemData,int>(item,count));
                 }
-                if(!valid){snapshot.Omitted.Add(PinName(pin,recipe));continue;}
+                if(!valid){snapshot.Omitted.Add(PinName(pin,recipe,piece));continue;}
                 foreach(var ingredient in ingredients)
                 {
                     string key=ingredient.Key.m_shared.m_name;

@@ -193,6 +193,7 @@ namespace ValheimInventory
             if(SetsView){BuildSets();return;}
             if(ResourceView){BuildResources();return;}
             var recipes=NativeCraftMaterials.Recipes();
+            var buildings=NativeBuildPieces.Resolve(preferences.Pins);
             var visible=preferences.Pins.Items.Skip(page*capacity).Take(capacity).ToArray();
             float footer=Pad+Head+Math.Max(1,visible.Length)*RowHeight;
             float height=footer+Foot+Pad;
@@ -209,8 +210,9 @@ namespace ValheimInventory
                 var row=new Row{Key=key,Root=Ui.Node(panel,"Recipe pin")};
                 float w=width-2*Pad;Place(row.Root,Pad,Pad+Head+i*RowHeight,w,RowHeight-3);
                 recipes.TryGetValue(key,out var recipe);
+                buildings.TryGetValue(key,out var piece);
                 var art=Ui.Node(row.Root,"Item").gameObject.AddComponent<Image>();
-                art.sprite=recipe!=null&&recipe.m_item!=null?recipe.m_item.m_itemData.GetIcon():null;
+                art.sprite=pin.IsBuilding?piece?.m_icon:recipe!=null&&recipe.m_item!=null?recipe.m_item.m_itemData.GetIcon():null;
                 art.enabled=art.sprite!=null;art.preserveAspect=true;art.raycastTarget=false;Place(art.rectTransform,0,4,30,30);
                 float right=w-24;
                 row.Remove=IconButton(row.Root,"Remove pin",SortIcons.ClearIndex,right,7,24,()=>{if(canEdit())preferences.Remove(key);});
@@ -235,7 +237,7 @@ namespace ValheimInventory
                 row.Minus=IconButton(row.Root,"One less batch",SortIcons.MinusIndex,minus,7,24,()=>{if(canEdit())preferences.Adjust(key,-1);});
                 float nameX=art.enabled?34:0;
                 float nameWidth=Mathf.Max(22,minus-nameX-4);
-                string name=LocalName(recipe!=null&&recipe.m_item!=null?recipe.m_item.m_itemData.m_shared.m_name:pin.Name);
+                string name=LocalName(piece?.m_name??recipe?.m_item?.m_itemData?.m_shared?.m_name??pin.Name);
                 if(string.IsNullOrEmpty(name))name=Uri.UnescapeDataString(key.Split('|')[1]);
                 row.Name=Label(row.Root,name,nameX,0,nameWidth,21,TextAlignmentOptions.MidlineLeft);
                 // The icon, truncated title and batch line share the complete
@@ -243,7 +245,8 @@ namespace ValheimInventory
                 var area=Ui.Node(row.Root,"Recipe label hover");
                 Place(area,0,0,Mathf.Max(1,minus-4),RowHeight-3);
                 var hit=area.gameObject.AddComponent<Image>();hit.color=Color.clear;hit.raycastTarget=true;
-                area.gameObject.AddComponent<SortButtonHover>().Changed=on=>toolbar.FilterHover(area,()=>name,on);
+                area.gameObject.AddComponent<SortButtonHover>().Changed=on=>toolbar.FilterHover(area,
+                    ()=>pin.IsBuilding?name+Environment.NewLine+T("Building","Постройка","Bauwerk"):name,on);
                 row.Batch=Label(row.Root,"",nameX,20,nameWidth,15,TextAlignmentOptions.MidlineLeft);
                 row.Batch.color=ModCore.UI.C(Tone.Muted);
                 rows.Add(row);
@@ -371,7 +374,7 @@ namespace ValheimInventory
                 if(!row.Field.isFocused&&row.Field.text!=quantity)row.Field.SetTextWithoutNotify(quantity);
                 row.Field.interactable=enabled;row.Minus.interactable=enabled&&pin.Operations>1;
                 row.Plus.interactable=enabled&&pin.Operations<pin.MaxOperations;row.Remove.interactable=enabled;
-                row.Batch.text=pin.Batch>1?pin.Operations+" × "+pin.Batch:"";
+                row.Batch.text=pin.IsBuilding?T("Building","Постройка","Bauwerk"):pin.Batch>1?pin.Operations+" × "+pin.Batch:"";
             }
         }
         internal void Close()=>CloseInternal(false);

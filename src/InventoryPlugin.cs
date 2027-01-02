@@ -15,7 +15,7 @@ namespace ValheimInventory
     public sealed class InventoryPlugin : BaseUnityPlugin
     {
         public const string Guid = "asboldyrev.valheim.inventory";
-        public const string Version = "0.1.49";
+        public const string Version = "0.1.50";
         private ModRegistration registration;
         private ConfigEntry<bool> preview, arrange, reserveEquipment;
         private ConfigEntry<int> sortButtonSize;
@@ -34,6 +34,7 @@ namespace ValheimInventory
         private bool quickViewFailed;
         private CraftingPreview crafting;
         private NativeCraftProgress craftProgress;
+        private NativeBuildingPins buildingPins;
         private ConfigEntry<bool> craftingEnabled;
         private ConfigEntry<CraftRecipeView> recipeView;
         private bool craftingFailed,declutterPresent;
@@ -74,6 +75,11 @@ namespace ValheimInventory
             craftSettings.AddChoice(recipeView,()=>ModCore.Translate("Recipe view","Вид рецептов","Rezeptansicht"),
                 new[]{CraftRecipeView.List,CraftRecipeView.Grid},
                 v=>v==CraftRecipeView.Grid?ModCore.Translate("Grid","Сетка","Raster"):ModCore.Translate("List","Список","Liste"));
+            var pinKey=Config.Bind("Recipe pins","Toggle hovered building",new KeyboardShortcut(KeyCode.P,KeyCode.LeftAlt),
+                "Pin or unpin the building recipe under the mouse cursor in the native build menu.");
+            craftSettings.AddHotkey("togglebuildingpin",pinKey,
+                ()=>ModCore.Translate("Pin / unpin hovered building","Закрепить / открепить постройку под курсором","Bauwerk unter Mauszeiger anheften / lösen"),
+                ()=>buildingPins?.ToggleHovered());
             var pinPreferences=new CraftPinPreferences(Config,m=>Logger.LogWarning(m));
             crafting=new CraftingPreview(m=>Logger.LogInfo(m),new CraftSortPreferences(Config,registration),new CraftFilterPreferences(Config,m=>Logger.LogWarning(m)),new CraftFavoritePreferences(Config,m=>Logger.LogWarning(m)),pinPreferences);
             foreach(var mod in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
@@ -85,6 +91,9 @@ namespace ValheimInventory
             {
                 craftProgress=new NativeCraftProgress(pinPreferences,()=>isActiveAndEnabled&&craftingEnabled.Value&&!craftingFailed,m=>Logger.LogWarning(m));
                 craftProgress.Install();
+                buildingPins=new NativeBuildingPins(pinPreferences,()=>isActiveAndEnabled&&craftingEnabled.Value&&!craftingFailed,
+                    ()=>CraftSearchFocused,m=>Logger.LogWarning(m));
+                buildingPins.Install();
             }
             locks = new ManualSlotLocks(Config,registration,ToggleHoveredLock);
             sorter = new InventorySorter(m => Logger.LogInfo(m),m => Logger.LogWarning(m));
@@ -213,6 +222,6 @@ namespace ValheimInventory
         }
 
         private void OnDisable() { crafting?.Restore(); view?.Restore(); quickSlots?.Hide(); }
-        private void OnDestroy() { craftProgress?.Dispose(); crafting?.Dispose(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
+        private void OnDestroy() { buildingPins?.Dispose(); craftProgress?.Dispose(); crafting?.Dispose(); quickSlots?.Dispose(); reservation?.Dispose(); drag?.Dispose(); view?.Dispose(); registration?.Dispose(); }
     }
 }
