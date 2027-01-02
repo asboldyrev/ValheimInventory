@@ -160,7 +160,7 @@ namespace ValheimInventory
             if(setDialog==SetDialog.Create||setDialog==SetDialog.Rename)
             {
                 SetCaption(content,setDialog==SetDialog.Create?T("Set name","Название набора","Name des Satzes"):T("Rename set","Название набора","Satz umbenennen"),0,0,inner,19);
-                setNameField=ModCore.UI.TextInput(content,setDraft,null,T("Enter a name","Введите название","Name eingeben"),inner,26);
+                setNameField=ModCore.UI.TextInput(content,setDraft,null,T("Enter a name","Введите название","Name eingeben"),Mathf.RoundToInt(inner),26);
                 Place((RectTransform)setNameField.transform,0,20,inner,26);
                 setNameField.contentType=TMP_InputField.ContentType.Standard;
                 setNameField.lineType=TMP_InputField.LineType.SingleLine;
